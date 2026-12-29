@@ -3,7 +3,7 @@ name: Auto Trade
 on:
   workflow_dispatch:
   schedule:
-    - cron: '*/15 3-9 * * 1-5'
+    - cron: '*/5 3-9 * * 1-5'
 
 permissions:
   contents: write

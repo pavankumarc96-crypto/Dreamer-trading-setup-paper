@@ -17,7 +17,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt
-      - run: python run.py
+            - run: |
+          for i in 1 2 3 4 5; do echo Check $i; python run.py; sleep 50; done
       - name: Save state
         run: |
           git config user.name "github-actions"

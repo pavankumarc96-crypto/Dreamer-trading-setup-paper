@@ -1,25 +1,18 @@
 name: Auto Trade
-
 on:
   workflow_dispatch:
   schedule:
     - cron: '*/5 3-9 * * 1-5'
-
 permissions:
   contents: write
-
 concurrency:
   group: auto-trade
   cancel-in-progress: false
-
 jobs:
   run:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
       - run: pip install -r requirements.txt
       - run: |
           for i in 1 2 3 4 5; do echo "Check $i"; python run.py; sleep 50; done

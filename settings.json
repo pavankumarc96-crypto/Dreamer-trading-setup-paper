@@ -1,0 +1,1 @@
+{"capital":100000,"leverage":5,"margin_per_trade":25000,"max_trades_per_day":2,"daily_loss_limit":2000,"sl_percent":1,"target_percent":2,"min_score":7,"avoid_symbols":[]}

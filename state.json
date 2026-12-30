@@ -1,4 +1,198 @@
 {
   "open_trades": {},
-  "history": []
+  "history": [],
+  "open": [],
+  "closed": [],
+  "cash": 100000,
+  "scan_rows": [
+    {
+      "symbol": "TCS",
+      "price": 2489.3,
+      "score": 4,
+      "prob": 58,
+      "rsi": 34.2,
+      "pattern": "None",
+      "regime": "Bullish",
+      "qty": 145,
+      "sl": 2482.45,
+      "target": 2502.99,
+      "reasons": [
+        "RSI 34",
+        "Volume low 0.53x",
+        "No breakout"
+      ],
+      "status": "WAITING",
+      "reason": "RSI 34, Volume low 0.53x, No breakout"
+    },
+    {
+      "symbol": "ICICIBANK",
+      "price": 1646.0,
+      "score": 4,
+      "prob": 58,
+      "rsi": 38.1,
+      "pattern": "None",
+      "regime": "Bullish",
+      "qty": 277,
+      "sl": 1642.4,
+      "target": 1653.2,
+      "reasons": [
+        "RSI 38",
+        "Volume low 1.13x",
+        "No breakout"
+      ],
+      "status": "WAITING",
+      "reason": "RSI 38, Volume low 1.13x, No breakout"
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "price": 1965.4,
+      "score": 4,
+      "prob": 58,
+      "rsi": 35.5,
+      "pattern": "None",
+      "regime": "Bullish",
+      "qty": 200,
+      "sl": 1960.41,
+      "target": 1975.39,
+      "reasons": [
+        "RSI 35",
+        "Volume low 0.79x",
+        "No breakout"
+      ],
+      "status": "WAITING",
+      "reason": "RSI 35, Volume low 0.79x, No breakout"
+    },
+    {
+      "symbol": "SBIN",
+      "price": 1081.4,
+      "score": 2,
+      "prob": 40,
+      "rsi": 2.6,
+      "pattern": "None",
+      "regime": "Weak",
+      "qty": 404,
+      "sl": 1078.93,
+      "target": 1086.35,
+      "reasons": [
+        "Below VWAP",
+        "EMA weak",
+        "RSI 3",
+        "No breakout",
+        "Regime weak"
+      ],
+      "status": "NO TRADE",
+      "reason": "Below VWAP, EMA weak, RSI 3, No breakout, Regime weak"
+    },
+    {
+      "symbol": "RELIANCE",
+      "price": 1225.1,
+      "score": 1,
+      "prob": 32,
+      "rsi": 35.1,
+      "pattern": "None",
+      "regime": "Weak",
+      "qty": 338,
+      "sl": 1222.15,
+      "target": 1230.99,
+      "reasons": [
+        "Below VWAP",
+        "RSI 35",
+        "Volume low 1.29x",
+        "No breakout",
+        "Regime weak"
+      ],
+      "status": "NO TRADE",
+      "reason": "Below VWAP, RSI 35, Volume low 1.29x, No breakout, Regime weak"
+    },
+    {
+      "symbol": "INFY",
+      "price": 1090.5,
+      "score": 1,
+      "prob": 32,
+      "rsi": 33.0,
+      "pattern": "None",
+      "regime": "Weak",
+      "qty": 401,
+      "sl": 1088.01,
+      "target": 1095.47,
+      "reasons": [
+        "Below VWAP",
+        "RSI 33",
+        "Volume low 0.81x",
+        "No breakout",
+        "Regime weak"
+      ],
+      "status": "NO TRADE",
+      "reason": "Below VWAP, RSI 33, Volume low 0.81x, No breakout, Regime weak"
+    },
+    {
+      "symbol": "HDFCBANK",
+      "price": 841.65,
+      "score": 0,
+      "prob": 25,
+      "rsi": 14.6,
+      "pattern": "None",
+      "regime": "Weak",
+      "qty": 438,
+      "sl": 839.37,
+      "target": 846.21,
+      "reasons": [
+        "Below VWAP",
+        "EMA weak",
+        "RSI 15",
+        "Volume low 0.54x",
+        "No breakout",
+        "Regime weak"
+      ],
+      "status": "NO TRADE",
+      "reason": "Below VWAP, EMA weak, RSI 15, Volume low 0.54x, No breakout, Regime weak"
+    },
+    {
+      "symbol": "LT",
+      "price": 4205.9,
+      "score": 0,
+      "prob": 25,
+      "rsi": 22.3,
+      "pattern": "None",
+      "regime": "Weak",
+      "qty": 97,
+      "sl": 4195.64,
+      "target": 4226.43,
+      "reasons": [
+        "Below VWAP",
+        "EMA weak",
+        "RSI 22",
+        "Volume low 0.48x",
+        "No breakout",
+        "Regime weak"
+      ],
+      "status": "NO TRADE",
+      "reason": "Below VWAP, EMA weak, RSI 22, Volume low 0.48x, No breakout, Regime weak"
+    },
+    {
+      "symbol": "ITC",
+      "price": 297.8,
+      "score": 0,
+      "prob": 25,
+      "rsi": 13.3,
+      "pattern": "None",
+      "regime": "Weak",
+      "qty": 1000,
+      "sl": 297.11,
+      "target": 299.18,
+      "reasons": [
+        "Below VWAP",
+        "EMA weak",
+        "RSI 13",
+        "Volume low 0.81x",
+        "No breakout",
+        "Regime weak"
+      ],
+      "status": "NO TRADE",
+      "reason": "Below VWAP, EMA weak, RSI 13, Volume low 0.81x, No breakout, Regime weak"
+    }
+  ],
+  "scan_status": "NO TRADE - No stock score 5+",
+  "last_scan": "30-12-2026 11:13 IST",
+  "vix": 12.81
 }

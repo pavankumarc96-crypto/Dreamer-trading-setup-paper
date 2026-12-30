@@ -37,3 +37,45 @@ def analysis(s):
   return {"symbol":s,"price":round(price,2),"score":score,"prob":prob,"rsi":round(rsi,1),"pattern":pattern,"regime":regime,"qty":qty,"sl":sl,"target":target,"reasons":reasons}
  except Exception as e:
   print(s,"error",e);return None
+vix=india_vix()
+print("SUPREME AI SCAN",now.strftime("%d-%m-%Y %H:%M IST"),"VIX",vix)
+still=[]
+for t in state["open"]:
+ try:p=float(yf.Ticker(t["symbol"]+".NS").history(period="1d",interval="5m")["Close"].iloc[-1])
+ except:p=t["entry"]
+ if p>=t["target"] or p<=t["sl"]:
+  pnl=round((p-t["entry"])*t["qty"],2)
+  state["cash"]=round(state["cash"]+t["entry"]*t["qty"]+pnl,2)
+  state["closed"].append({**t,"exit":round(p,2),"pnl":pnl,"exit_time":str(now)})
+  print("EXIT",t["symbol"],round(p,2),"PnL",pnl)
+ else:still.append(t)
+state["open"]=still
+results=[r for r in (analysis(s) for s in stocks) if r]
+results.sort(key=lambda x:x["score"],reverse=True)
+market_open=(9,15)<=(now.hour,now.minute)<=(15,0)
+best=results[0] if results else None
+taken=None
+if not market_open:scan_status="WAITING - Market closed"
+elif len(state["open"])>=2:scan_status="WAITING - Already 2 open trades"
+elif vix>=20:scan_status=f"WAITING - VIX high {vix}"
+elif best and best["score"]>=5 and best["symbol"] not in [t["symbol"] for t in state["open"]]:
+ taken=best
+ state["open"].append({"symbol":best["symbol"],"entry":best["price"],"qty":best["qty"],"sl":best["sl"],"target":best["target"],"time":str(now)})
+ state["cash"]=round(state["cash"]-best["price"]*best["qty"],2)
+ scan_status=f"PAPER BUY - {best['symbol']}"
+ print("PAPER BUY",best)
+else:scan_status="NO TRADE - No stock score 5+"
+scan_rows=[]
+for r in results:
+ if taken and r["symbol"]==taken["symbol"]:status,reason="PAPER BUY","All main gates passed"
+ elif not market_open:status,reason="WAITING","Market closed, "+(", ".join(r["reasons"]) or "setup ready")
+ elif r["score"]>=5:status,reason="WAITING","Score ready, only best stock selected"
+ elif r["score"]==4:status,reason="WAITING",", ".join(r["reasons"])
+ else:status,reason="NO TRADE",", ".join(r["reasons"])
+ scan_rows.append({**r,"status":status,"reason":reason})
+ print(r["symbol"],"| Score",r["score"],"/8 | Prob",r["prob"],"% |",status,"|",reason)
+state["scan_rows"]=scan_rows;state["scan_status"]=scan_status
+state["last_scan"]=now.strftime("%d-%m-%Y %H:%M IST");state["vix"]=vix
+print(scan_status)
+json.dump(state,open("state.json","w"),indent=2)
+print("STATE SAVED")

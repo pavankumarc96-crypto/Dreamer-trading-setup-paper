@@ -25,14 +25,14 @@ state = load("state.json", {})
 def get(key, default):
     return settings.get(key, settings.get(key.lower(), default))
 
-CAPITAL = float(get("CAPITAL", 100000))
-MARGIN = float(get("MARGIN", 10000))
-LEVERAGE = float(get("LEVERAGE", 5))
-MAX_OPEN = int(get("MAX_OPEN", 3))
-MAX_DAY = int(get("MAX_DAY", 5))
-MIN_SCORE = int(get("MIN_SCORE", 70))
-SL_PCT = float(get("SL_PCT", 0.7))
-TARGET_PCT = float(get("TARGET_PCT", 1.4))
+CAPITAL = 30000
+MARGIN = 10000
+LEVERAGE = 5
+MAX_OPEN = 3
+MAX_DAY = 3
+MIN_SCORE = 75
+SL_PCT = 1.0
+CHARGE = 40
 DAILY_LOSS = float(get("DAILY_LOSS", 2000))
 PAUSED = bool(get("PAUSED", False))
 AVOID = {clean(x) for x in get("AVOID", [])}
@@ -40,25 +40,52 @@ MANUAL_EXIT = {clean(x) for x in get("MANUAL_EXIT", [])}
 
 today = now().strftime("%Y-%m-%d")
 if state.get("date") != today:
-    state.update({"date": today, "cash": CAPITAL, "day_pnl": 0, "trades_today": 0, "open": state.get("open", []), "closed": [], "alerts": [], "exited_today": []})
+    state.update({
+        "date": today,
+        "cash": CAPITAL,
+        "day_pnl": 0,
+        "trades_today": 0,
+        "open": state.get("open", []),
+        "closed": state.get("closed", []),
+        "alerts": state.get("alerts", []),
+        "exited_today": [],
+    })
 state.setdefault("cash", CAPITAL)
 state.setdefault("open", [])
 state.setdefault("closed", [])
 state.setdefault("alerts", [])
 state.setdefault("exited_today", [])
+state.setdefault("day_pnl", 0)
+state.setdefault("trades_today", 0)
 
 def alert(msg):
     print("ALERT:", msg)
-    state["alerts"].append({"time": now().strftime("%H:%M"), "msg": msg})
+    state["alerts"].append({
+        "time": now().strftime("%H:%M"),
+        "msg": msg,
+    })
     state["alerts"] = state["alerts"][-50:]
 
-SYMBOLS = ["RELIANCE","TCS","INFY","HDFCBANK","ICICIBANK","SBIN","LT","ITC","HINDUNILVR","BHARTIARTL","KOTAKBANK","AXISBANK","MARUTI","TITAN","SUNPHARMA","NTPC","POWERGRID","ULTRACEMCO","NESTLEIND","ONGC","TATAMOTORS","M&M","BAJFINANCE","HCLTECH","WIPRO","ADANIENT","JSWSTEEL","TATASTEEL","COALINDIA","BPCL"]
+SYMBOLS = [
+    "RELIANCE", "TCS", "HDFCBANK", "INFY",
+    "ICICIBANK", "SBIN", "BHARTIARTL", "ITC",
+    "LT", "KOTAKBANK", "AXISBANK", "MARUTI",
+    "TITAN", "SUNPHARMA", "ULTRACEMCO", "NTPC",
+    "POWERGRID", "M&M", "TATAMOTORS", "ADANIENT",
+    "TRENT", "BEL", "VBL", "PERSISTENT",
+    "COFORGE", "POLYCAB", "DIXON", "OBEROIRLTY",
+    "VOLTAS", "AUROPHARMA", "LUPIN", "TATAPOWER",
+    "INDHOTEL", "MPHASIS", "ASHOKLEY",
+]
 
 def get_data(sym):
     try:
         import yfinance as yf
-        h = yf.Ticker(sym + ".NS").history(period="5d", interval="5m")
-        return h if h is not None and len(h) >= 20 else None
+        ticker = yf.Ticker(sym + ".NS")
+        h = ticker.history(period="5d", interval="15m")
+        if h is None or len(h) < 50:
+            h = ticker.history(period="6mo", interval="1d")
+        return h if h is not None and len(h) >= 50 else None
     except Exception as e:
         print(sym, "data error", e)
         return None
@@ -77,22 +104,37 @@ def scan():
             continue
         close = h["Close"]
         last = float(close.iloc[-1])
-        open_ = float(h["Open"].iloc[0])
-        high, low = float(h["High"].max()), float(h["Low"].min())
+        ema20 = float(close.ewm(span=20).mean().iloc[-1])
+        ema50 = float(close.ewm(span=50).mean().iloc[-1])
+        diff = close.diff()
+        gain = diff.clip(lower=0).rolling(14).mean()
+        loss = -diff.clip(upper=0).rolling(14).mean()
+        rsi_series = 100 - (100 / (1 + gain / loss))
+        rsi = float(rsi_series.iloc[-1])
         vol = float(h["Volume"].iloc[-1])
-        avg_vol = float(h["Volume"].tail(20).mean() or 1)
-        ema9 = float(close.ewm(span=9).mean().iloc[-1])
-        ema21 = float(close.ewm(span=21).mean().iloc[-1])
-        change = (last - open_) / open_ * 100 if open_ else 0
+        avg_vol = float(h["Volume"].rolling(20).mean().iloc[-1] or 1)
+        daily = close.resample("1D").last().dropna()
+        if len(daily) >= 2:
+            change = float(daily.iloc[-1] - daily.iloc[-2])
+            change = change / float(daily.iloc[-2]) * 100
+        else:
+            change = 0
         score = 0
-        if last > ema9: score += 25
-        if ema9 > ema21: score += 25
-        if change > 0.5: score += 20
-        elif change > 0: score += 10
-        if vol > avg_vol * 1.5: score += 20
-        elif vol > avg_vol: score += 10
-        if high > low and last > low + (high - low) * 0.8: score += 10
-        rows.append({"symbol": sym, "price": round(last, 2), "change": round(change, 2), "score": score})
+        if last > ema20:
+            score += 25
+        if ema20 > ema50:
+            score += 25
+        if 50 < rsi < 68:
+            score += 25
+        if vol > avg_vol:
+            score += 25
+        rows.append({
+            "symbol": sym,
+            "price": round(last, 2),
+            "change": round(change, 2),
+            "rsi": round(rsi, 1),
+            "score": score,
+        })
         print(sym, round(last, 2), round(change, 2), score)
     rows.sort(key=lambda x: x["score"], reverse=True)
     state["scan_rows"] = rows[:20]
@@ -101,22 +143,51 @@ def scan():
 
 def check_exits():
     still_open = []
+    now_min = now().hour * 60 + now().minute
     for t in state.get("open", []):
         sym = clean(t["symbol"])
         p = price(sym)
         if p is None:
             still_open.append(t)
             continue
-        pnl = (p - t["entry"]) * t["qty"]
-        t["ltp"], t["pnl"] = round(p, 2), round(pnl, 2)
-        reason = "MANUAL EXIT" if sym in MANUAL_EXIT else "SL HIT" if p <= t["sl"] else "TARGET HIT" if p >= t["target"] else None
+        entry = float(t["entry"])
+        qty = int(t["qty"])
+        highest = max(float(t.get("highest", entry)), p)
+        t["highest"] = round(highest, 2)
+        initial_sl = entry * (1 - SL_PCT / 100)
+        trailing_sl = highest * (1 - SL_PCT / 100)
+        t["sl"] = round(max(initial_sl, trailing_sl), 2)
+        t.pop("target", None)
+        pnl = (p - entry) * qty
+        t["ltp"] = round(p, 2)
+        t["pnl"] = round(pnl, 2)
+        reason = None
+        if sym in MANUAL_EXIT:
+            reason = "MANUAL EXIT"
+        elif now_min >= 900:
+            reason = "SQUARE OFF 3 PM"
+        elif p <= t["sl"] and highest > entry:
+            reason = "TRAILING SL HIT"
+        elif p <= t["sl"]:
+            reason = "SL HIT"
         if reason:
-            t.update({"exit": round(p, 2), "exit_time": now().strftime("%H:%M"), "reason": reason})
-            state["cash"] = float(state.get("cash", CAPITAL)) + t["margin"] + pnl
-            state["day_pnl"] = float(state.get("day_pnl", 0)) + pnl
+            net_pnl = pnl - CHARGE
+            t.update({
+                "exit": round(p, 2),
+                "exit_time": now().strftime("%Y-%m-%d %H:%M"),
+                "reason": reason,
+                "charges": CHARGE,
+                "pnl": round(net_pnl, 2),
+            })
+            margin = float(t.get("margin", MARGIN))
+            state["cash"] = float(state.get("cash", CAPITAL))
+            state["cash"] += margin + net_pnl
+            state["day_pnl"] = float(state.get("day_pnl", 0))
+            state["day_pnl"] += net_pnl
             state["closed"].append(t)
-            state["exited_today"].append(sym)
-            alert(f"{reason} {sym} Exit {p:.2f} PnL {pnl:.2f}")
+            if sym not in state["exited_today"]:
+                state["exited_today"].append(sym)
+            alert(f"{reason} {sym} Exit {p:.2f} PnL {net_pnl:.2f}")
         else:
             still_open.append(t)
     state["open"] = still_open
@@ -125,27 +196,54 @@ def take_trades(rows):
     if PAUSED:
         alert("Bot paused in settings")
         return
+    now_min = now().hour * 60 + now().minute
+    if now().weekday() >= 5:
+        print("Weekend, no entry")
+        return
+    if now_min < 570 or now_min > 870:
+        print("Entry time only 9:30 AM to 2:30 PM")
+        return
     open_syms = {clean(t["symbol"]) for t in state.get("open", [])}
     for r in rows:
-        if len(state["open"]) >= MAX_OPEN or int(state.get("trades_today", 0)) >= MAX_DAY:
+        if len(state["open"]) >= MAX_OPEN:
+            break
+        if int(state.get("trades_today", 0)) >= MAX_DAY:
             break
         if float(state.get("day_pnl", 0)) <= -abs(DAILY_LOSS):
             print("Daily loss limit reached")
             break
         sym = r["symbol"]
-        if r["score"] < MIN_SCORE or sym in open_syms or sym in state["exited_today"]:
+        if r["score"] < MIN_SCORE:
+            continue
+        if sym in open_syms or sym in state["exited_today"]:
             continue
         entry = float(r["price"])
-        margin = min(MARGIN, float(state.get("cash", CAPITAL)))
+        margin = MARGIN
         qty = int((margin * LEVERAGE) // entry) if entry else 0
-        if qty <= 0 or margin <= 0:
+        if qty <= 0:
             continue
-        trade = {"symbol": sym, "entry": entry, "qty": qty, "margin": margin, "sl": round(entry * (1 - SL_PCT / 100), 2), "target": round(entry * (1 + TARGET_PCT / 100), 2), "score": r["score"], "time": now().strftime("%H:%M"), "ltp": entry, "pnl": 0}
-        state["cash"] = float(state["cash"]) - margin
+        trade = {
+            "symbol": sym,
+            "entry": entry,
+            "qty": qty,
+            "margin": margin,
+            "sl": round(entry * (1 - SL_PCT / 100), 2),
+            "highest": entry,
+            "score": r["score"],
+            "time": now().strftime("%H:%M"),
+            "entry_time": now().strftime("%Y-%m-%d %H:%M"),
+            "ltp": entry,
+            "pnl": 0,
+        }
+        state["cash"] = float(state.get("cash", CAPITAL)) - margin
         state["open"].append(trade)
         state["trades_today"] = int(state.get("trades_today", 0)) + 1
         open_syms.add(sym)
-        alert(f"BUY {sym} @ {entry} Qty {qty} SL {trade['sl']} Target {trade['target']} Score {r['score']}")
+        alert(
+            f"BUY {sym} @ {entry} Qty {qty} "
+            f"SL {trade['sl']} Trailing SL ON "
+            f"Score {r['score']}"
+        )
 
 def main():
     print("Supreme Bot started", now())
@@ -154,7 +252,11 @@ def main():
     take_trades(rows)
     check_exits()
     save("state.json", state)
-    print("Done. Open:", len(state["open"]), "Cash:", state["cash"], "Day PnL:", state.get("day_pnl"))
+    print(
+        "Done. Open:", len(state["open"]),
+        "Cash:", state["cash"],
+        "Day PnL:", state.get("day_pnl"),
+    )
 
 if __name__ == "__main__":
     main()

@@ -201,5 +201,247 @@ if not waiting:
     waiting = rows[3:13]
 
 tabs = st.tabs([
-    "1 Market", "2 Picked Stocks", "3 Overall P&L",
-    "4 News", "5 Tomorrow", "6 All Analysis
+    "1 Market",
+    "2 Picked Stocks",
+    "3 Overall P&L",
+    "4 News",
+    "5 Tomorrow",
+    "6 All Analysis",
+    "7 Day Review",
+])
+s1, s2, s3, s4, s5, s6, s7 = tabs
+
+with s1:
+    st.header("Market Status - Today")
+    st.write(now.strftime("%d-%m-%Y %I:%M %p"))
+    if now.weekday() < 5 and 555 <= now_min < 930:
+        st.success("Market Open")
+    else:
+        st.error("Market Closed")
+        st.write("Market opens 9:15 AM")
+    st.write("Our entry: 9:30 AM to 2:30 PM")
+    st.write("No new entry after 2:30 PM")
+    st.write("Square-off: 3:00 PM, next day fresh")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Capital", f"Rs {CAPITAL:,}")
+    c2.metric("Our Amount Invested", f"Rs {invested:,.0f}")
+    c3.metric("Open Positions", len(today_open))
+    st.write(f"Per Trade Our Amount: Rs {PER_TRADE:,}")
+    st.write(f"Max Trades: {MAX_TRADES}")
+    st.write("Stop Loss: 1%")
+    st.write("Trailing Stop Loss: ON")
+    st.write("Target: No fixed target, profit maximum")
+    today_net, today_ch, today_tr = pnl_between(today, today)
+    st.metric("Today Profit / Loss", f"Rs {today_net:,.2f}")
+    st.subheader("Open Positions - Today")
+    if today_open:
+        st.dataframe(pd.DataFrame(today_open))
+    else:
+        st.write("No open positions today")
+    st.subheader("Closed Positions - Today")
+    if today_closed:
+        st.dataframe(pd.DataFrame(today_closed))
+    else:
+        st.write("No closed positions today")
+
+with s2:
+    st.header("Picked Stocks")
+    st.write(f"Total stocks analysed: {len(rows)}")
+    st.write("Chance 75% or more, max 3 stocks")
+    if picked:
+        for r in picked:
+            qty = int(PER_TRADE * LEVERAGE / r["Price"])
+            amount = qty * r["Price"] / LEVERAGE
+            sl = r["Price"] * 0.99
+            st.success(
+                f"{r['Stock']} Price Rs {r['Price']} "
+                f"Chance {r['Chance %']}%"
+            )
+            st.write(
+                f"Trend {r['Trend']} RSI {r['RSI']} "
+                f"Day {r['Day %']}% Qty {qty} "
+                f"Our Amount Rs {amount:,.0f} "
+                f"SL 1% Rs {sl:.2f}"
+            )
+            st.write("Trailing SL ON, no fixed target")
+    else:
+        st.warning("No stock picked now")
+        if rows:
+            st.write("Top stocks now:")
+            st.dataframe(pd.DataFrame(rows[:3]))
+    st.header("Waiting to Pick")
+    st.write("Chance 50% to 74%, waiting for 75%")
+    if waiting:
+        st.dataframe(pd.DataFrame(waiting))
+    else:
+        st.error("Stock data not loading, refresh")
+
+with s3:
+    st.header("Overall P&L")
+    yesterday = today - timedelta(days=1)
+    week_start = today - timedelta(days=today.weekday() + 7)
+    week_end = week_start + timedelta(days=6)
+    month_start = today.replace(day=1)
+    year_start = today.replace(month=1, day=1)
+    old_start = today.replace(year=today.year - 5)
+    periods = [
+        ("Today", today, today),
+        ("Yesterday", yesterday, yesterday),
+        ("Previous Week", week_start, week_end),
+        ("This Month", month_start, today),
+        ("This Year", year_start, today),
+        ("Overall", old_start, today),
+    ]
+    data = []
+    for name, start, end in periods:
+        net, charges, trades = pnl_between(start, end)
+        data.append({
+            "Period": name,
+            "Trades": trades,
+            "Gross P&L": round(net + charges, 2),
+            "Broker Charges": charges,
+            "Net P&L": round(net, 2),
+        })
+    st.dataframe(pd.DataFrame(data))
+    st.write(f"Broker charges Rs {CHARGE} per trade")
+    overall_net, overall_ch, overall_tr = pnl_between(
+        old_start, today
+    )
+    st.write(f"Capital: Rs {CAPITAL:,}")
+    st.write(
+        f"Capital + Overall P&L: "
+        f"Rs {CAPITAL + overall_net:,.2f}"
+    )
+    win = len([c for c in all_closed if get_pnl(c) > 0])
+    loss_tr = len([c for c in all_closed if get_pnl(c) <= 0])
+    st.write(f"Total Trades: {len(all_closed)}")
+    st.write(f"Win Trades: {win}")
+    st.write(f"Loss Trades: {loss_tr}")
+    if all_closed:
+        rate = round(win / len(all_closed) * 100, 1)
+        st.write(f"Win Rate: {rate}%")
+    hist_rows = []
+    for c in all_closed:
+        if get_date(c):
+            hist_rows.append({
+                "Date": get_date(c),
+                "PNL": get_pnl(c),
+            })
+    if hist_rows:
+        hist = pd.DataFrame(hist_rows)
+        hist["Date"] = pd.to_datetime(hist["Date"])
+        st.subheader("Day Wise P&L")
+        daily = hist.groupby("Date")["PNL"].sum()
+        st.dataframe(daily.reset_index())
+        st.subheader("Month Wise P&L")
+        hist["Month"] = (
+            hist["Date"].dt.year.astype(str)
+            + "-"
+            + hist["Date"].dt.month.astype(str)
+        )
+        monthly = hist.groupby("Month")["PNL"].sum()
+        st.dataframe(monthly.reset_index())
+        st.subheader("Year Wise P&L")
+        hist["Year"] = hist["Date"].dt.year
+        yearly = hist.groupby("Year")["PNL"].sum()
+        st.dataframe(yearly.reset_index())
+    st.subheader("All Closed History")
+    if all_closed:
+        st.dataframe(pd.DataFrame(all_closed))
+    else:
+        st.write("No history yet")
+
+with s4:
+    st.header("Current Big News")
+    shown = 0
+    news_syms = [
+        "^NSEI", "RELIANCE.NS", "HDFCBANK.NS",
+        "TCS.NS", "INFY.NS", "SBIN.NS",
+    ]
+    for sym in news_syms:
+        try:
+            for item in yf.Ticker(sym).news[:3]:
+                title = item.get("title")
+                link = item.get("link")
+                if not title and "content" in item:
+                    content = item["content"]
+                    title = content.get("title")
+                    url_data = content.get("canonicalUrl", {})
+                    link = url_data.get("url")
+                if title and shown < 10:
+                    st.write("-", title)
+                    if link:
+                        st.write(link)
+                    shown += 1
+        except Exception:
+            pass
+    if shown == 0:
+        st.warning("News data not loading now")
+
+with s5:
+    st.header("Tomorrow Expectation")
+    markets = [
+        ("US Futures", "ES=F"),
+        ("Nasdaq Futures", "NQ=F"),
+        ("Nikkei Japan", "^N225"),
+        ("Hang Seng", "^HSI"),
+        ("Crude Oil", "CL=F"),
+        ("Gold", "GC=F"),
+        ("USD INR", "INR=X"),
+    ]
+    total = 0
+    count = 0
+    for name, sym in markets:
+        price, ch = day_change(sym)
+        if price:
+            st.write(name, price, ch, "%")
+            if count < 4:
+                total += ch
+                count += 1
+        else:
+            st.write(name, "data not loading")
+    avg = total / count if count else 0
+    st.write(f"Global Average: {round(avg, 2)}%")
+    if avg > 0.3:
+        st.success("Expected Opening: Gap Up")
+    elif avg < -0.3:
+        st.error("Expected Opening: Gap Down")
+    else:
+        st.warning("Expected Opening: Flat")
+    st.subheader("Stocks To Watch Tomorrow")
+    if rows:
+        st.dataframe(pd.DataFrame(rows[:5]))
+
+with s6:
+    st.header("All Stock Analysis")
+    st.write(f"Total stocks: {len(rows)}")
+    if rows:
+        st.dataframe(pd.DataFrame(rows))
+    else:
+        st.error("Stock data not loading, refresh")
+
+with s7:
+    st.header("Today Day Review")
+    indices = [
+        ("Nifty", "^NSEI"),
+        ("Sensex", "^BSESN"),
+        ("Bank Nifty", "^NSEBANK"),
+        ("India VIX", "^INDIAVIX"),
+    ]
+    for name, sym in indices:
+        price, ch = day_change(sym)
+        if price:
+            st.write(name, price, ch, "%")
+        else:
+            st.write(name, "data not loading")
+    if rows:
+        by_day = sorted(rows, key=lambda x: x["Day %"])
+        st.subheader("Top 5 Gainers")
+        st.dataframe(pd.DataFrame(by_day[-5:][::-1]))
+        st.subheader("Top 5 Losers")
+        st.dataframe(pd.DataFrame(by_day[:5]))
+    vix, _ = day_change("^INDIAVIX")
+    if vix and vix > 20:
+        st.error("VIX high, risk high, no buy")
+    else:
+        st.success("VIX normal, risk ok")

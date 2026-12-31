@@ -7,6 +7,9 @@ from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Dreamer Trading", layout="wide")
 st.title("📈 Dreamer Trading")
+if st.button("Refresh"):
+    st.cache_data.clear()
+    st.rerun()
 
 URL = (
     "https://raw.githubusercontent.com/"
@@ -14,6 +17,8 @@ URL = (
     "Dreamer-trading-setup-paper/main/state.json"
 )
 CAPITAL = 30000
+PER_TRADE = 10000
+MAX_TRADES = 3
 LEVERAGE = 5
 CHARGE = 40
 now = datetime.now(ZoneInfo("Asia/Kolkata"))
@@ -119,19 +124,21 @@ def pnl_between(start, end):
     charges = len(rows) * CHARGE
     return net, charges, len(rows)
 
-@st.cache_data(ttl=300)
+def get_df(sym):
+    ticker = yf.Ticker(sym)
+    df = ticker.history(period="5d", interval="15m")
+    if df is None or len(df) < 50:
+        df = ticker.history(period="6mo", interval="1d")
+    return df
+
+@st.cache_data(ttl=600)
 def analysis_all():
     rows = []
     for sym in stocks:
         try:
-            df = yf.download(
-                sym, period="5d", interval="5m",
-                progress=False, auto_adjust=True
-            )
-            if df.empty or len(df) < 50:
+            df = get_df(sym)
+            if df is None or len(df) < 50:
                 continue
-            if isinstance(df.columns, pd.MultiIndex):
-                df.columns = df.columns.get_level_values(0)
             df["EMA20"] = df["Close"].ewm(span=20).mean()
             df["EMA50"] = df["Close"].ewm(span=50).mean()
             diff = df["Close"].diff()
@@ -152,9 +159,17 @@ def analysis_all():
             trend = "UP"
             if last["Close"] <= last["EMA20"]:
                 trend = "DOWN"
+            daily = df["Close"].resample("1D").last()
+            daily = daily.dropna()
+            if len(daily) >= 2:
+                change = (daily.iloc[-1] - daily.iloc[-2])
+                change = change / daily.iloc[-2] * 100
+            else:
+                change = 0
             rows.append({
                 "Stock": sym,
                 "Price": round(float(last["Close"]), 2),
+                "Day %": round(float(change), 2),
                 "Trend": trend,
                 "RSI": round(float(last["RSI"]), 1),
                 "Chance %": score,
@@ -165,15 +180,12 @@ def analysis_all():
     rows.reverse()
     return rows
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=600)
 def day_change(sym):
     try:
-        df = yf.download(
-            sym, period="5d", interval="1d",
-            progress=False, auto_adjust=True
+        df = yf.Ticker(sym).history(
+            period="5d", interval="1d"
         )
-        if isinstance(df.columns, pd.MultiIndex):
-            df.columns = df.columns.get_level_values(0)
         cur = float(df.iloc[-1]["Close"])
         prev = float(df.iloc[-2]["Close"])
         change = round((cur - prev) / prev * 100, 2)
@@ -181,9 +193,12 @@ def day_change(sym):
     except Exception:
         return None, None
 
-rows = analysis_all()
+with st.spinner("Stock analysis loading, wait..."):
+    rows = analysis_all()
 picked = [r for r in rows if r["Chance %"] >= 75][:3]
 waiting = [r for r in rows if 50 <= r["Chance %"] < 75]
+if not waiting:
+    waiting = rows[3:13]
 
 tabs = st.tabs([
     "1 Market", "2 Picked Stocks", "3 Overall P&L",
@@ -199,13 +214,120 @@ with s1:
         st.success("Market Open")
     else:
         st.error("Market Closed")
-    st.write("Entry 9:30 AM to 2:30 PM")
-    st.write("Square-off 3:00 PM")
+        st.write("Market opens 9:15 AM")
+    st.write("Our entry: 9:30 AM to 2:30 PM")
+    st.write("No new entry after 2:30 PM")
+    st.write("Square-off: 3:00 PM, next day fresh")
     c1, c2, c3 = st.columns(3)
     c1.metric("Capital", f"Rs {CAPITAL:,}")
     c2.metric("Our Amount Invested", f"Rs {invested:,.0f}")
     c3.metric("Open Positions", len(today_open))
+    st.write(f"Per Trade Our Amount: Rs {PER_TRADE:,}")
+    st.write(f"Max Trades: {MAX_TRADES}")
+    st.write("Stop Loss: 1%")
+    st.write("Trailing Stop Loss: ON")
+    st.write("Target: No fixed target, profit maximum")
+    today_net, today_ch, today_tr = pnl_between(today, today)
+    st.metric("Today Profit / Loss", f"Rs {today_net:,.2f}")
     st.subheader("Open Positions - Today")
     if today_open:
         st.dataframe(pd.DataFrame(today_open))
-   
+    else:
+        st.write("No open positions today")
+    st.subheader("Closed Positions - Today")
+    if today_closed:
+        st.dataframe(pd.DataFrame(today_closed))
+    else:
+        st.write("No closed positions today")
+
+with s2:
+    st.header("Picked Stocks")
+    st.write(f"Total stocks analysed: {len(rows)}")
+    st.write("Chance 75% or more, max 3 stocks")
+    if picked:
+        for r in picked:
+            qty = int(PER_TRADE * LEVERAGE / r["Price"])
+            amount = qty * r["Price"] / LEVERAGE
+            sl = r["Price"] * 0.99
+            st.success(
+                f"{r['Stock']} Price Rs {r['Price']} "
+                f"Chance {r['Chance %']}%"
+            )
+            st.write(
+                f"Trend {r['Trend']} RSI {r['RSI']} "
+                f"Day {r['Day %']}% Qty {qty} "
+                f"Our Amount Rs {amount:,.0f} "
+                f"SL 1% Rs {sl:.2f}"
+            )
+            st.write("Trailing SL ON, no fixed target")
+    else:
+        st.warning("No stock picked now")
+        if rows:
+            st.write("Top stocks now:")
+            st.dataframe(pd.DataFrame(rows[:3]))
+    st.header("Waiting to Pick")
+    st.write("Chance 50% to 74%, waiting for 75%")
+    if waiting:
+        st.dataframe(pd.DataFrame(waiting))
+    else:
+        st.error("Stock data not loading, refresh")
+
+with s3:
+    st.header("Overall P&L")
+    yesterday = today - timedelta(days=1)
+    week_start = today - timedelta(days=today.weekday() + 7)
+    week_end = week_start + timedelta(days=6)
+    month_start = today.replace(day=1)
+    year_start = today.replace(month=1, day=1)
+    old_start = today.replace(year=today.year - 5)
+    periods = [
+        ("Today", today, today),
+        ("Yesterday", yesterday, yesterday),
+        ("Previous Week", week_start, week_end),
+        ("This Month", month_start, today),
+        ("This Year", year_start, today),
+        ("Overall", old_start, today),
+    ]
+    data = []
+    for name, start, end in periods:
+        net, charges, trades = pnl_between(start, end)
+        data.append({
+            "Period": name,
+            "Trades": trades,
+            "Gross P&L": round(net + charges, 2),
+            "Broker Charges": charges,
+            "Net P&L": round(net, 2),
+        })
+    st.dataframe(pd.DataFrame(data))
+    st.write(f"Broker charges Rs {CHARGE} per trade")
+    overall_net, overall_ch, overall_tr = pnl_between(
+        old_start, today
+    )
+    st.write(f"Capital: Rs {CAPITAL:,}")
+    st.write(
+        f"Capital + Overall P&L: "
+        f"Rs {CAPITAL + overall_net:,.2f}"
+    )
+    win = len([c for c in all_closed if get_pnl(c) > 0])
+    loss_tr = len([c for c in all_closed if get_pnl(c) <= 0])
+    st.write(f"Total Trades: {len(all_closed)}")
+    st.write(f"Win Trades: {win}")
+    st.write(f"Loss Trades: {loss_tr}")
+    if all_closed:
+        rate = round(win / len(all_closed) * 100, 1)
+        st.write(f"Win Rate: {rate}%")
+    hist_rows = []
+    for c in all_closed:
+        if get_date(c):
+            hist_rows.append({
+                "Date": get_date(c),
+                "PNL": get_pnl(c),
+            })
+    if hist_rows:
+        hist = pd.DataFrame(hist_rows)
+        hist["Date"] = pd.to_datetime(hist["Date"])
+        st.subheader("Day Wise P&L")
+        daily = hist.groupby("Date")["PNL"].sum()
+        st.dataframe(daily.reset_index())
+        st.subheader("Month Wise P&L")
+        hist["Month"] = hist["Date"].dt.strftime("%Y

@@ -135,145 +135,165 @@
   ],
   "scan_rows": [
     {
-      "symbol": "RELIANCE",
-      "price": 1226.0,
-      "change": 0.09,
-      "rsi": 64.5,
-      "score": 100
-    },
-    {
       "symbol": "TCS",
       "price": 2514.7,
       "change": 0.22,
       "rsi": 66.3,
-      "score": 100
-    },
-    {
-      "symbol": "COFORGE",
-      "price": 2260.3,
-      "change": -1.25,
-      "rsi": 66.3,
-      "score": 100
-    },
-    {
-      "symbol": "LUPIN",
-      "price": 2106.4,
-      "change": 0.07,
-      "rsi": 60.4,
-      "score": 100
-    },
-    {
-      "symbol": "HDFCBANK",
-      "price": 846.25,
-      "change": 1.26,
-      "rsi": 78.6,
-      "score": 75
-    },
-    {
-      "symbol": "INFY",
-      "price": 1086.8,
-      "change": -0.11,
-      "rsi": 53.9,
-      "score": 75
-    },
-    {
-      "symbol": "ICICIBANK",
-      "price": 1627.0,
-      "change": -0.54,
-      "rsi": 52.4,
-      "score": 75
-    },
-    {
-      "symbol": "BHARTIARTL",
-      "price": 1960.0,
-      "change": 0.45,
-      "rsi": 73.7,
-      "score": 75
-    },
-    {
-      "symbol": "ITC",
-      "price": 296.05,
-      "change": 0.37,
-      "rsi": 64.0,
-      "score": 75
-    },
-    {
-      "symbol": "AXISBANK",
-      "price": 1394.9,
-      "change": 0.11,
-      "rsi": 59.4,
-      "score": 75
-    },
-    {
-      "symbol": "TITAN",
-      "price": 4721.8,
-      "change": -0.55,
-      "rsi": 60.4,
-      "score": 75
-    },
-    {
-      "symbol": "NTPC",
-      "price": 315.2,
-      "change": 0.72,
-      "rsi": 67.0,
-      "score": 75
-    },
-    {
-      "symbol": "POWERGRID",
-      "price": 271.5,
-      "change": 1.86,
-      "rsi": 76.9,
-      "score": 75
-    },
-    {
-      "symbol": "M&M",
-      "price": 3457.8,
-      "change": 1.04,
-      "rsi": 81.5,
-      "score": 75
-    },
-    {
-      "symbol": "TRENT",
-      "price": 3370.0,
-      "change": 1.35,
-      "rsi": 68.3,
-      "score": 75
-    },
-    {
-      "symbol": "BEL",
-      "price": 404.15,
-      "change": 1.28,
-      "rsi": 79.7,
-      "score": 75
-    },
-    {
-      "symbol": "VBL",
-      "price": 414.0,
-      "change": 0.79,
-      "rsi": 54.1,
-      "score": 75
+      "score": 90,
+      "reason": "PrevHighBreak,NearDayHigh,AboveDayLow,AboveVWAP,EMA9>21,AboveSupport,StrongGreen,FII_BUY,TRIANGLE"
     },
     {
       "symbol": "PERSISTENT",
       "price": 6146.5,
       "change": -1.1,
       "rsi": 72.6,
-      "score": 75
+      "score": 69,
+      "reason": "NearDayHigh,AboveDayLow,AboveVWAP,EMA9>21,HAMMER,AboveSupport,FII_BUY,TRIANGLE"
     },
     {
-      "symbol": "POLYCAB",
-      "price": 7295.0,
-      "change": 5.72,
-      "rsi": 34.1,
-      "score": 75
+      "symbol": "MPHASIS",
+      "price": 2278.0,
+      "change": 0.9,
+      "rsi": 83.3,
+      "score": 67,
+      "reason": "NearDayHigh,AboveDayLow,HH-HL,AboveVWAP,EMA9>21,HAMMER,FII_BUY"
     },
     {
-      "symbol": "TATAPOWER",
-      "price": 322.0,
+      "symbol": "HDFCBANK",
+      "price": 846.25,
       "change": 1.26,
-      "rsi": 68.7,
-      "score": 75
+      "rsi": 78.6,
+      "score": 57,
+      "reason": "NearDayHigh,AboveDayLow,AboveVWAP,EMA9>21,FII_BUY"
+    },
+    {
+      "symbol": "AXISBANK",
+      "price": 1394.9,
+      "change": 0.11,
+      "rsi": 59.4,
+      "score": 57,
+      "reason": "AboveDayLow,AboveVWAP,EMA9>21,FII_BUY,TRIANGLE"
+    },
+    {
+      "symbol": "RELIANCE",
+      "price": 1226.0,
+      "change": 0.09,
+      "rsi": 64.5,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "INFY",
+      "price": 1086.8,
+      "change": -0.11,
+      "rsi": 53.9,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "ICICIBANK",
+      "price": 1627.0,
+      "change": -0.54,
+      "rsi": 52.4,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "SBIN",
+      "price": 1080.6,
+      "change": 0.42,
+      "rsi": 77.4,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "price": 1960.0,
+      "change": 0.45,
+      "rsi": 73.7,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "ITC",
+      "price": 296.05,
+      "change": 0.37,
+      "rsi": 64.0,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "LT",
+      "price": 4190.0,
+      "change": 0.24,
+      "rsi": 80.7,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "KOTAKBANK",
+      "price": 518.0,
+      "change": -0.19,
+      "rsi": 80.6,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "MARUTI",
+      "price": 12848.0,
+      "change": -1.62,
+      "rsi": 55.9,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "TITAN",
+      "price": 4721.8,
+      "change": -0.55,
+      "rsi": 60.4,
+      "score": 0,
+      "reason": "Below prev low / at day low"
+    },
+    {
+      "symbol": "SUNPHARMA",
+      "price": 2140.0,
+      "change": -1.25,
+      "rsi": 71.2,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "ULTRACEMCO",
+      "price": 11565.0,
+      "change": -0.48,
+      "rsi": 72.6,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "NTPC",
+      "price": 315.2,
+      "change": 0.72,
+      "rsi": 67.0,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "POWERGRID",
+      "price": 271.5,
+      "change": 1.86,
+      "rsi": 76.9,
+      "score": 0,
+      "reason": "Bad news"
+    },
+    {
+      "symbol": "M&M",
+      "price": 3457.8,
+      "change": 1.04,
+      "rsi": 81.5,
+      "score": 0,
+      "reason": "Bad news"
     }
   ],
-  "last_scan": "17:02:31"
+  "last_scan": "23:01:55"
 }

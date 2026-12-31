@@ -162,7 +162,7 @@ def analysis_all():
             daily = df["Close"].resample("1D").last()
             daily = daily.dropna()
             if len(daily) >= 2:
-                change = (daily.iloc[-1] - daily.iloc[-2])
+                change = daily.iloc[-1] - daily.iloc[-2]
                 change = change / daily.iloc[-2] * 100
             else:
                 change = 0
@@ -330,4 +330,11 @@ with s3:
         daily = hist.groupby("Date")["PNL"].sum()
         st.dataframe(daily.reset_index())
         st.subheader("Month Wise P&L")
-        hist["Month"] = hist["Date"].dt.strftime("%Y
+        hist["Month"] = (
+            hist["Date"].dt.year.astype(str)
+            + "-"
+            + hist["Date"].dt.month.astype(str)
+        )
+        monthly = hist.groupby("Month")["PNL"].sum()
+        st.dataframe(monthly.reset_index())
+        st.sub

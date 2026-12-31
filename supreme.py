@@ -260,3 +260,265 @@ def main():
 
 if __name__ == "__main__":
     main()
+# ===== SUPREME ADD-ON: DO NOT DELETE OLD CODE =====
+import os, json, datetime as dt
+try:
+    import requests
+except:
+    requests = None
+
+RESULT_DATES = {}   # example: {"TCS": "2027-01-10"}
+BLOCKED_STOCKS = set()  # ASM/GSM stocks add here
+DAILY_LOSS_LIMIT = -1500
+
+def _sym(symbol):
+    s = str(symbol).upper().strip()
+    return s if "." in s or s.startswith("^") else s + ".NS"
+
+def _clean(df):
+    if df is not None and hasattr(df.columns, "levels"):
+        df.columns = df.columns.get_level_values(0)
+    return df
+
+def _data(symbol, period, interval):
+    try:
+        return _clean(yf.download(_sym(symbol), period=period, interval=interval, progress=False, auto_adjust=True))
+    except:
+        return None
+
+def india_vix():
+    d = _data("^INDIAVIX", "2d", "15m")
+    try:
+        return float(d["Close"].iloc[-1])
+    except:
+        return None
+
+def market_ok():
+    vix = india_vix()
+    if vix and vix > 22:
+        return False, f"VIX high {vix:.1f}"
+    nifty = _data("^NSEI", "5d", "15m")
+    try:
+        ema = nifty["Close"].ewm(span=20).mean().iloc[-1]
+        if float(nifty["Close"].iloc[-1]) < float(ema):
+            return False, "NIFTY below EMA20"
+    except:
+        pass
+    return True, "OK"
+
+def sector_strength():
+    sectors = {"BANK":"^NSEBANK","IT":"^CNXIT","AUTO":"^CNXAUTO","PHARMA":"^CNXPHARMA","FMCG":"^CNXFMCG"}
+    out = {}
+    for name, sym in sectors.items():
+        d = _data(sym, "5d", "15m")
+        try:
+            out[name] = round((float(d["Close"].iloc[-1]) / float(d["Close"].iloc[0]) - 1) * 100, 2)
+        except:
+            out[name] = None
+    return out
+
+def global_mood():
+    out = {}
+    for name, sym in {"SP500_FUT":"ES=F","NASDAQ_FUT":"NQ=F","USDINR":"INR=X","CRUDE":"CL=F"}.items():
+        d = _data(sym, "2d", "15m")
+        try:
+            out[name] = round(float(d["Close"].iloc[-1]), 2)
+        except:
+            out[name] = None
+    return out
+
+def options_pcr():
+    # Free NSE data often blocks. Return None, do not stop trade.
+    return None
+
+def fii_dii():
+    return None
+
+def bad_news(symbol):
+    if not requests:
+        return False
+    name = str(symbol).replace(".NS", "")
+    try:
+        url = f"https://news.google.com/rss/search?q={name}+stock+fraud+OR+scam+OR+raid&hl=en-IN&gl=IN"
+        txt = requests.get(url, timeout=8).text.lower()
+        return any(w in txt for w in ["fraud", "scam", "raid", "default"])
+    except:
+        return False
+
+def telegram(msg):
+    token, chat = os.getenv("TELEGRAM_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat or not requests:
+        print("TELEGRAM OFF:", msg)
+        return
+    try:
+        requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                      data={"chat_id": chat, "text": msg}, timeout=8)
+    except Exception as e:
+        print("Telegram error:", e)
+
+def record_trade(trade):
+    data = []
+    if os.path.exists("trade_journal.json"):
+        try:
+            data = json.load(open("trade_journal.json"))
+        except:
+            data = []
+    trade["time"] = str(dt.datetime.now())
+    data.append(trade)
+    json.dump(data, open("trade_journal.json", "w"), indent=2)
+
+def learn_report():
+    if not os.path.exists("trade_journal.json"):
+        return {}
+    try:
+        data = [t for t in json.load(open("trade_journal.json")) if "pnl" in t]
+    except:
+        return {}
+    out = {}
+    for t in data:
+        out.setdefault(t.get("pattern") or "NONE", []).append(float(t["pnl"]))
+    return {p: {"trades": len(v), "win_rate": round(sum(x > 0 for x in v) / len(v) * 100, 1),
+                "pnl": round(sum(v), 2)} for p, v in out.items()}
+
+def risk_ok(today_pnl=0):
+    if os.path.exists("KILL.txt"):
+        return False, "KILL SWITCH ON"
+    if today_pnl <= DAILY_LOSS_LIMIT:
+        return False, "Daily loss limit hit"
+    return True, "OK"
+
+def trailing_sl(entry, price, old_sl):
+    if price >= entry * 1.01:
+        return max(old_sl, round(price * 0.99, 2))
+    return old_sl
+
+def candle_pattern(df):
+    a, b = df.iloc[-2], df.iloc[-1]
+    body = abs(float(b["Close"]) - float(b["Open"]))
+    rng = float(b["High"]) - float(b["Low"]) + 1e-9
+    lower = min(float(b["Open"]), float(b["Close"])) - float(b["Low"])
+    if b["Close"] > b["Open"] and a["Close"] < a["Open"] and b["Close"] > a["Open"] and b["Open"] < a["Close"]:
+        return "BULLISH_ENGULFING"
+    if lower > 2 * body and b["Close"] > b["Open"]:
+        return "HAMMER"
+    if body < 0.1 * rng:
+        return "DOJI"
+    return None
+
+def supreme_final_score(symbol, old_score, today_pnl=0):
+    name = str(symbol).replace(".NS", "").upper()
+    ok, reason = risk_ok(today_pnl)
+    if not ok:
+        return 0, reason
+    if name in BLOCKED_STOCKS:
+        return 0, "ASM/GSM blocked"
+    if RESULT_DATES.get(name) == str(dt.date.today()):
+        return 0, "Results today"
+    if bad_news(name):
+        return 0, "Bad news"
+    ok, reason = market_ok()
+    if not ok:
+        return 0, reason
+
+    intra = _data(symbol, "5d", "15m")
+    daily = _data(symbol, "3mo", "1d")
+    if intra is None or daily is None or len(intra) < 30 or len(daily) < 22:
+        return int(old_score * 0.5), "Less data"
+
+    today = intra[intra.index.date == intra.index[-1].date()]
+    if today.empty:
+        return int(old_score * 0.5), "No today data"
+
+    close = float(today["Close"].iloc[-1])
+    day_high, day_low = float(today["High"].max()), float(today["Low"].min())
+    prev_high, prev_low = float(daily["High"].iloc[-2]), float(daily["Low"].iloc[-2])
+
+    if close < prev_low or close <= day_low * 1.001:
+        return 0, "Below prev low / at day low"
+
+    # Liquidity: average traded value
+    if float(intra["Volume"].tail(20).mean()) * close < 5000000:
+        return 0, "Low liquidity"
+
+    bonus = 0
+    reasons = []
+
+    if close > prev_high:
+        bonus += 8; reasons.append("PrevHighBreak")
+    if close >= day_high * 0.997:
+        bonus += 5; reasons.append("NearDayHigh")
+    if close > day_low * 1.005:
+        bonus += 2; reasons.append("AboveDayLow")
+
+    last12 = intra.tail(12)
+    h = [float(last12["High"].iloc[i:i+4].max()) for i in (0, 4, 8)]
+    l = [float(last12["Low"].iloc[i:i+4].min()) for i in (0, 4, 8)]
+    if h[2] > h[1] > h[0] and l[2] > l[1] > l[0]:
+        bonus += 5; reasons.append("HH-HL")
+
+    # VWAP
+    tp = (today["High"] + today["Low"] + today["Close"]) / 3
+    vwap = float((tp * today["Volume"]).cumsum().iloc[-1] / today["Volume"].cumsum().iloc[-1])
+    if close > vwap:
+        bonus += 5; reasons.append("AboveVWAP")
+
+    # EMA 9 / 21
+    ema9 = float(intra["Close"].ewm(span=9).mean().iloc[-1])
+    ema21 = float(intra["Close"].ewm(span=21).mean().iloc[-1])
+    if ema9 > ema21:
+        bonus += 5; reasons.append("EMA9>21")
+
+    # Candle pattern
+    pat = candle_pattern(intra)
+    if pat in ("BULLISH_ENGULFING", "HAMMER"):
+        bonus += 5; reasons.append(pat)
+
+    # Support / Resistance + chart breakout
+    resistance = float(daily["High"].iloc[-21:-1].max())
+    support = float(daily["Low"].iloc[-21:-1].min())
+    if close > resistance:
+        bonus += 5; reasons.append("ResistanceBreak")
+    elif close > support * 1.02:
+        bonus += 2; reasons.append("AboveSupport")
+
+    # Strong green candle
+    o = float(today["Open"].iloc[-1]); hi = float(today["High"].iloc[-1]); lo = float(today["Low"].iloc[-1])
+    if close > o and hi > lo and (close - o) >= (hi - lo) * 0.5:
+        bonus += 5; reasons.append("StrongGreen")
+
+    final = int(old_score * 0.5) + min(bonus, 50)
+    return min(final, 100), ",".join(reasons) if reasons else "Weak chart"
+
+def backtest_stock(symbol):
+    df = _data(symbol, "59d", "15m")
+    if df is None or len(df) < 60:
+        return {"symbol": symbol, "trades": 0, "pnl": 0}
+    trades = wins = 0; pnl = 0.0; i = 30
+    while i < len(df) - 25:
+        entry = float(df["Close"].iloc[i])
+        ema9 = float(df["Close"].iloc[:i+1].ewm(span=9).mean().iloc[-1])
+        ema21 = float(df["Close"].iloc[:i+1].ewm(span=21).mean().iloc[-1])
+        if ema9 > ema21 and entry > float(df["High"].iloc[i-20:i].max()):
+            sl, target, exit_price = entry * 0.98, entry * 1.04, float(df["Close"].iloc[i+24])
+            for j in range(i+1, i+25):
+                if float(df["Low"].iloc[j]) <= sl:
+                    exit_price = sl; break
+                if float(df["High"].iloc[j]) >= target:
+                    exit_price = target; break
+            profit = (exit_price - entry) / entry * 50000 - 40
+            pnl += profit; trades += 1; wins += profit > 0; i += 24
+        i += 1
+    return {"symbol": symbol, "trades": trades,
+            "win_rate": round(wins / trades * 100, 1) if trades else 0,
+            "pnl_after_charges": round(pnl, 2)}
+
+def angel_robo_order(symbol, token, qty, ltp, paper=True):
+    # Live order OFF by default. Paper only until you confirm token mapping.
+    order = {"variety":"ROBO","tradingsymbol":symbol,"symboltoken":str(token),
+             "transactiontype":"BUY","exchange":"NSE","ordertype":"LIMIT",
+             "producttype":"BO","duration":"DAY","price":str(round(ltp * 1.001, 2)),
+             "squareoff":str(round(ltp * 0.04, 2)),"stoploss":str(round(ltp * 0.02, 2)),
+             "trailingstoploss":str(round(ltp * 0.01, 2)),"quantity":str(qty)}
+    print("ANGEL ROBO PAPER:", order)
+    return "PAPER_ONLY" if paper else "LIVE_DISABLED_FOR_SAFETY"
+# ===== END SUPREME ADD-ON =====

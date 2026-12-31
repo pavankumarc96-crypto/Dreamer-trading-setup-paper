@@ -15,11 +15,11 @@ def clean(s): return str(s).upper().replace(".NS","").strip()
 def chart_url(s): return "https://www.tradingview.com/chart/?symbol=NSE%3A"+clean(s).replace("&","%26")
 settings=load("settings.json",{}); state=load("state.json",{})
 def get(k,d): return settings.get(k,settings.get(k.lower(),d))
-CAPITAL,MARGIN,LEVERAGE,MAX_OPEN,MAX_DAY,MIN_SCORE,SL_PCT,CHARGE=30000,10000,5,3,3,75,1.0,40
-DAILY_LOSS=float(get("DAILY_LOSS",2000)); PAUSED=bool(get("PAUSED",False))
+CAPITAL,MARGIN,LEVERAGE,MAX_OPEN,MIN_SCORE,SL_PCT,CHARGE=30000,10000,5,3,75,1.0,40
+PAUSED=bool(get("PAUSED",False))
 AVOID={clean(x) for x in get("AVOID",[])}; MANUAL_EXIT={clean(x) for x in get("MANUAL_EXIT",[])}
 RESULT_DATES=dict(get("RESULT_DATES",{})); BLOCKED_STOCKS={clean(x) for x in get("BLOCKED_STOCKS",[])}
-DAILY_LOSS_LIMIT=-1500; _market_cache=None; _news_cache={}; _sector_cache=None; _pcr_cache="NOT_CHECKED"; _fii_cache="NOT_CHECKED"; _pattern_cache={}
+_market_cache=None; _news_cache={}; _sector_cache=None; _pcr_cache="NOT_CHECKED"; _fii_cache="NOT_CHECKED"; _pattern_cache={}
 today=now().strftime("%Y-%m-%d")
 if state.get("date")!=today:
  state.update({"date":today,"cash":CAPITAL,"day_pnl":0,"trades_today":0,"open":state.get("open",[]),"closed":state.get("closed",[]),"alerts":state.get("alerts",[]),"exited_today":[]})
@@ -131,9 +131,8 @@ def learn_report():
  for t in data:
   for s in str(t.get("entry_reason") or "NONE").split(","): out.setdefault(s,[]).append(float(t["pnl"]))
  return {p:{"trades":len(v),"win_rate":round(sum(x>0 for x in v)/len(v)*100,1),"pnl":round(sum(v),2)} for p,v in out.items()}
-def risk_ok(pnl=0):
+def risk_ok():
  if os.path.exists("KILL.txt"): return False,"KILL SWITCH ON"
- if pnl<=DAILY_LOSS_LIMIT: return False,"Daily loss limit hit"
  return True,"OK"
 def candle_pattern(df):
  try:
@@ -143,8 +142,8 @@ def candle_pattern(df):
   if body<0.1*rng: return "DOJI"
  except: pass
  return None
-def supreme_final_score(symbol,old,today_pnl=0):
- name=clean(symbol); ok,reason=risk_ok(today_pnl)
+def supreme_final_score(symbol,old):
+ name=clean(symbol); ok,reason=risk_ok()
  if not ok: return 0,reason
  if name in BLOCKED_STOCKS: return 0,"ASM/GSM blocked"
  if RESULT_DATES.get(name)==str(dt.date.today()): return 0,"Results today"
@@ -223,7 +222,7 @@ def scan():
    dhigh=h["High"].resample("1D").max().dropna(); dlow=h["Low"].resample("1D").min().dropna(); ph=float(dhigh.iloc[-2]); pl=float(dlow.iloc[-2]); res=float(dhigh.iloc[-21:-1].max()); sup=float(dlow.iloc[-21:-1].min())
   except: ph=pl=res=sup=last
   score=(25 if last>ema20 else 0)+(25 if ema20>ema50 else 0)+(25 if 50<rsi<68 else 0)+(25 if vol>avg else 0); base=score
-  score,reason=supreme_final_score(sym,score,float(state.get("day_pnl",0))); score,reason=supreme_extra_score(sym,score,reason); sec=SECTOR_OF.get(sym,"OTHER")
+  score,reason=supreme_final_score(sym,score); score,reason=supreme_extra_score(sym,score,reason); sec=SECTOR_OF.get(sym,"OTHER")
   print(sym,round(last,2),round(change,2),"FINAL",score,reason)
   rows.append({"symbol":sym,"price":round(last,2),"change":round(change,2),"rsi":round(rsi,1),"score":score,"base_score":base,"reason":reason,"trend":"UP" if last>ema20 else "DOWN","ema9":round(ema9,2),"ema20":round(ema20,2),"ema21":round(ema21,2),"ema50":round(ema50,2),"volume":int(vol),"avg_volume":int(avg),"volume_ratio":round(vol/avg,2) if avg else 0,"vwap":round(vwap,2),"day_open":round(do,2),"day_high":round(dh,2),"day_low":round(dl,2),"prev_high":round(ph,2),"prev_low":round(pl,2),"support":round(sup,2),"resistance":round(res,2),"sector":sec,"sector_strength":sector_strength().get(sec),"candle_pattern":candle_pattern(h),"chart_patterns":chart_patterns(sym),"bad_news":bad_news(sym),"chart":chart_url(sym),"qty":int((MARGIN*LEVERAGE)//last) if last else 0,"sl":round(last*(1-SL_PCT/100),2)})
  rows.sort(key=lambda x:x["score"],reverse=True); state["scan_rows"]=rows; state["last_scan"]=now().strftime("%Y-%m-%d %H:%M:%S"); return rows
@@ -263,10 +262,9 @@ def take_trades(rows):
  if mins<570 or mins>870: print("Entry time only 9:30 AM to 2:30 PM"); return
  open_syms={clean(t["symbol"]) for t in state.get("open",[])}
  for r in rows:
-  if len(state["open"])>=MAX_OPEN or int(state.get("trades_today",0))>=MAX_DAY: break
-  if float(state.get("day_pnl",0))<=-abs(DAILY_LOSS): print("Daily loss limit reached"); break
+  if len(state["open"])>=MAX_OPEN: break
   sym=r["symbol"]
-  if r["score"]<MIN_SCORE or sym in open_syms or sym in state["exited_today"]: continue
+  if r["score"]<MIN_SCORE or sym in open_syms: continue
   entry=float(r["price"]); qty=int((MARGIN*LEVERAGE)//entry) if entry else 0
   if qty<=0: continue
   trade={"symbol":sym,"entry":entry,"qty":qty,"margin":MARGIN,"sl":round(entry*(1-SL_PCT/100),2),"highest":entry,"score":r["score"],"entry_reason":r.get("reason",""),"time":now().strftime("%H:%M"),"entry_time":now().strftime("%Y-%m-%d %H:%M"),"ltp":entry,"pnl":0,"chart":chart_url(sym),"rsi":r.get("rsi"),"trend":r.get("trend"),"vwap":r.get("vwap"),"sector":r.get("sector")}
@@ -294,6 +292,6 @@ def main():
  ok,why=market_ok(); state["market_ok"]=ok; state["market_reason"]=why; state["learn"]=learn_report()
  print("SECTOR:",state["sector"]); print("GLOBAL:",state["global"],"PCR:",state["pcr"],"FII/DII:",state["fii_dii"]); print("VIX:",state["vix"],"MARKET:",ok,why); print("LEARN:",state["learn"])
  check_exits(); rows=scan(); take_trades(rows); check_exits(); state["learn"]=learn_report(); save("state.json",state)
- print("Done. Open:",len(state["open"]),"Cash:",state["cash"],"Day PnL:",state.get("day_pnl"))
+ print("Done. Open:",len(state["open"]),"Cash:",state["cash"],"Day PnL:",state.get("day_pnl"),"Trades today:",state.get("trades_today"))
 if __name__=="__main__":
  run_backtest_all() if os.getenv("BACKTEST")=="1" else main()

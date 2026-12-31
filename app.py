@@ -40,11 +40,22 @@ stocks = [
     "MPHASIS.NS", "ASHOKLEY.NS",
 ]
 
+def clean(sym):
+    return str(sym).upper().replace(".NS", "").strip()
+
+def chart_url(sym):
+    return "https://www.tradingview.com/chart/?symbol=NSE%3A" + clean(sym).replace("&", "%26")
+
 try:
     state = requests.get(URL, timeout=10).json()
 except Exception as e:
     st.error(f"State load failed: {e}")
     st.stop()
+
+scan_map = {}
+for r in state.get("scan_rows", []):
+    if isinstance(r, dict) and r.get("symbol"):
+        scan_map[clean(r["symbol"])] = r
 
 open_pos = state.get("open", state.get("open_trades", {}))
 if isinstance(open_pos, dict):
@@ -166,17 +177,21 @@ def analysis_all():
                 change = change / daily.iloc[-2] * 100
             else:
                 change = 0
+            bot = scan_map.get(clean(sym), {})
             rows.append({
-                "Stock": sym,
+                "Stock": clean(sym),
                 "Price": round(float(last["Close"]), 2),
                 "Day %": round(float(change), 2),
                 "Trend": trend,
                 "RSI": round(float(last["RSI"]), 1),
                 "Chance %": score,
+                "Final Score": bot.get("score", score),
+                "Reason": bot.get("reason", "Bot scan waiting"),
+                "Chart": chart_url(sym),
             })
         except Exception:
             pass
-    rows = sorted(rows, key=lambda x: x["Chance %"])
+    rows = sorted(rows, key=lambda x: x["Final Score"])
     rows.reverse()
     return rows
 
@@ -195,8 +210,8 @@ def day_change(sym):
 
 with st.spinner("Stock analysis loading, wait..."):
     rows = analysis_all()
-picked = [r for r in rows if r["Chance %"] >= 75][:3]
-waiting = [r for r in rows if 50 <= r["Chance %"] < 75]
+picked = [r for r in rows if r["Final Score"] >= 75][:3]
+waiting = [r for r in rows if 50 <= r["Final Score"] < 75]
 if not waiting:
     waiting = rows[3:13]
 
@@ -214,6 +229,7 @@ s1, s2, s3, s4, s5, s6, s7 = tabs
 with s1:
     st.header("Market Status - Today")
     st.write(now.strftime("%d-%m-%Y %I:%M %p"))
+    st.write("Bot Last Scan:", state.get("last_scan", "waiting"))
     if now.weekday() < 5 and 555 <= now_min < 930:
         st.success("Market Open")
     else:
@@ -235,7 +251,10 @@ with s1:
     st.metric("Today Profit / Loss", f"Rs {today_net:,.2f}")
     st.subheader("Open Positions - Today")
     if today_open:
-        st.dataframe(pd.DataFrame(today_open))
+        for p in today_open:
+            st.write(p)
+            if p.get("symbol"):
+                st.link_button("Open Chart " + clean(p["symbol"]), chart_url(p["symbol"]))
     else:
         st.write("No open positions today")
     st.subheader("Closed Positions - Today")
@@ -247,7 +266,7 @@ with s1:
 with s2:
     st.header("Picked Stocks")
     st.write(f"Total stocks analysed: {len(rows)}")
-    st.write("Chance 75% or more, max 3 stocks")
+    st.write("Final Score 75 or more, max 3 stocks")
     if picked:
         for r in picked:
             qty = int(PER_TRADE * LEVERAGE / r["Price"])
@@ -255,8 +274,9 @@ with s2:
             sl = r["Price"] * 0.99
             st.success(
                 f"{r['Stock']} Price Rs {r['Price']} "
-                f"Chance {r['Chance %']}%"
+                f"Final Score {r['Final Score']}"
             )
+            st.write("Reason:", r["Reason"])
             st.write(
                 f"Trend {r['Trend']} RSI {r['RSI']} "
                 f"Day {r['Day %']}% Qty {qty} "
@@ -264,15 +284,21 @@ with s2:
                 f"SL 1% Rs {sl:.2f}"
             )
             st.write("Trailing SL ON, no fixed target")
+            st.link_button("Open Chart " + r["Stock"], r["Chart"])
     else:
         st.warning("No stock picked now")
         if rows:
             st.write("Top stocks now:")
-            st.dataframe(pd.DataFrame(rows[:3]))
+            for r in rows[:3]:
+                st.write(r["Stock"], "Final Score", r["Final Score"], "Reason:", r["Reason"])
+                st.link_button("Open Chart " + r["Stock"], r["Chart"])
     st.header("Waiting to Pick")
-    st.write("Chance 50% to 74%, waiting for 75%")
+    st.write("Final Score 50 to 74, waiting for 75")
     if waiting:
-        st.dataframe(pd.DataFrame(waiting))
+        st.dataframe(
+            pd.DataFrame(waiting),
+            column_config={"Chart": st.column_config.LinkColumn("Chart", display_text="Open Chart")},
+        )
     else:
         st.error("Stock data not loading, refresh")
 
@@ -410,13 +436,20 @@ with s5:
         st.warning("Expected Opening: Flat")
     st.subheader("Stocks To Watch Tomorrow")
     if rows:
-        st.dataframe(pd.DataFrame(rows[:5]))
+        st.dataframe(
+            pd.DataFrame(rows[:5]),
+            column_config={"Chart": st.column_config.LinkColumn("Chart", display_text="Open Chart")},
+        )
 
 with s6:
     st.header("All Stock Analysis")
     st.write(f"Total stocks: {len(rows)}")
+    st.write("Tap Open Chart in Chart column")
     if rows:
-        st.dataframe(pd.DataFrame(rows))
+        st.dataframe(
+            pd.DataFrame(rows),
+            column_config={"Chart": st.column_config.LinkColumn("Chart", display_text="Open Chart")},
+        )
     else:
         st.error("Stock data not loading, refresh")
 

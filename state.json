@@ -149,13 +149,6 @@
       "score": 100
     },
     {
-      "symbol": "AXISBANK",
-      "price": 1395.8,
-      "change": 0.18,
-      "rsi": 61.6,
-      "score": 100
-    },
-    {
       "symbol": "COFORGE",
       "price": 2260.3,
       "change": -1.25,
@@ -192,9 +185,9 @@
     },
     {
       "symbol": "BHARTIARTL",
-      "price": 1958.6,
-      "change": 0.38,
-      "rsi": 72.6,
+      "price": 1960.0,
+      "change": 0.45,
+      "rsi": 73.7,
       "score": 75
     },
     {
@@ -202,6 +195,13 @@
       "price": 296.05,
       "change": 0.37,
       "rsi": 64.0,
+      "score": 75
+    },
+    {
+      "symbol": "AXISBANK",
+      "price": 1394.9,
+      "change": 0.11,
+      "rsi": 59.4,
       "score": 75
     },
     {
@@ -213,30 +213,23 @@
     },
     {
       "symbol": "NTPC",
-      "price": 315.0,
-      "change": 0.66,
-      "rsi": 65.7,
+      "price": 315.2,
+      "change": 0.72,
+      "rsi": 67.0,
       "score": 75
     },
     {
       "symbol": "POWERGRID",
-      "price": 272.4,
-      "change": 2.19,
-      "rsi": 80.2,
+      "price": 271.5,
+      "change": 1.86,
+      "rsi": 76.9,
       "score": 75
     },
     {
       "symbol": "M&M",
-      "price": 3459.4,
-      "change": 1.09,
-      "rsi": 81.8,
-      "score": 75
-    },
-    {
-      "symbol": "ADANIENT",
-      "price": 2243.7,
-      "change": 1.14,
-      "rsi": 67.8,
+      "price": 3457.8,
+      "change": 1.04,
+      "rsi": 81.5,
       "score": 75
     },
     {
@@ -248,16 +241,16 @@
     },
     {
       "symbol": "BEL",
-      "price": 404.4,
-      "change": 1.34,
-      "rsi": 81.7,
+      "price": 404.15,
+      "change": 1.28,
+      "rsi": 79.7,
       "score": 75
     },
     {
       "symbol": "VBL",
-      "price": 413.7,
-      "change": 0.72,
-      "rsi": 51.0,
+      "price": 414.0,
+      "change": 0.79,
+      "rsi": 54.1,
       "score": 75
     },
     {
@@ -273,7 +266,14 @@
       "change": 5.72,
       "rsi": 34.1,
       "score": 75
+    },
+    {
+      "symbol": "TATAPOWER",
+      "price": 322.0,
+      "change": 1.26,
+      "rsi": 68.7,
+      "score": 75
     }
   ],
-  "last_scan": "15:38:53"
+  "last_scan": "16:22:46"
 }

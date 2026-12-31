@@ -1,4 +1,4 @@
-import json, os
+import json, os, re
 import yfinance as yf
 from datetime import datetime, timezone, timedelta
 
@@ -19,6 +19,9 @@ def save(name, data):
 
 def clean(sym):
     return str(sym).upper().replace(".NS", "").strip()
+
+def chart_url(sym):
+    return "https://www.tradingview.com/chart/?symbol=NSE%3A" + clean(sym).replace("&", "%26")
 
 settings = load("settings.json", {})
 state = load("state.json", {})
@@ -55,7 +58,7 @@ def alert(msg):
 
 SYMBOLS = ["RELIANCE","TCS","HDFCBANK","INFY","ICICIBANK","SBIN","BHARTIARTL","ITC",
 "LT","KOTAKBANK","AXISBANK","MARUTI","TITAN","SUNPHARMA","ULTRACEMCO","NTPC",
-"POWERGRID","M&M","TATAMOTORS","ADANIENT","TRENT","BEL","VBL","PERSISTENT",
+"POWERGRID","M&M","TMPV","ADANIENT","TRENT","BEL","VBL","PERSISTENT",
 "COFORGE","POLYCAB","DIXON","OBEROIRLTY","VOLTAS","AUROPHARMA","LUPIN","TATAPOWER",
 "INDHOTEL","MPHASIS","ASHOKLEY"]
 
@@ -81,10 +84,14 @@ def scan():
             continue
         h = get_data(sym)
         if h is None:
+            rows.append({"symbol": sym, "price": 0, "change": 0, "rsi": 0,
+                         "score": 0, "reason": "No data", "chart": chart_url(sym)})
             continue
         close = h["Close"]
         last = float(close.iloc[-1])
+        ema9 = float(close.ewm(span=9).mean().iloc[-1])
         ema20 = float(close.ewm(span=20).mean().iloc[-1])
+        ema21 = float(close.ewm(span=21).mean().iloc[-1])
         ema50 = float(close.ewm(span=50).mean().iloc[-1])
         diff = close.diff()
         gain = diff.clip(lower=0).rolling(14).mean()
@@ -94,19 +101,54 @@ def scan():
         avg_vol = float(h["Volume"].rolling(20).mean().iloc[-1] or 1)
         daily = close.resample("1D").last().dropna()
         change = float(daily.iloc[-1] - daily.iloc[-2]) / float(daily.iloc[-2]) * 100 if len(daily) >= 2 else 0
+        try:
+            today_df = h[h.index.date == h.index[-1].date()]
+            day_open = float(today_df["Open"].iloc[0])
+            day_high = float(today_df["High"].max())
+            day_low = float(today_df["Low"].min())
+            tp = (today_df["High"] + today_df["Low"] + today_df["Close"]) / 3
+            vwap = float((tp * today_df["Volume"]).cumsum().iloc[-1] / today_df["Volume"].cumsum().iloc[-1])
+        except:
+            day_open = day_high = day_low = vwap = last
+        try:
+            d_high = h["High"].resample("1D").max().dropna()
+            d_low = h["Low"].resample("1D").min().dropna()
+            prev_high = float(d_high.iloc[-2]); prev_low = float(d_low.iloc[-2])
+            resistance = float(d_high.iloc[-21:-1].max()); support = float(d_low.iloc[-21:-1].min())
+        except:
+            prev_high = prev_low = resistance = support = last
         score = 0
         if last > ema20: score += 25
         if ema20 > ema50: score += 25
         if 50 < rsi < 68: score += 25
         if vol > avg_vol: score += 25
+        base_score = score
         score, chart_reason = supreme_final_score(sym, score, float(state.get("day_pnl", 0)))
         score, chart_reason = supreme_extra_score(sym, score, chart_reason)
+        sec = SECTOR_OF.get(sym, "OTHER")
         print(sym, round(last, 2), round(change, 2), "FINAL", score, chart_reason)
-        rows.append({"symbol": sym, "price": round(last, 2), "change": round(change, 2),
-                     "rsi": round(rsi, 1), "score": score, "reason": chart_reason})
+        rows.append({
+            "symbol": sym, "price": round(last, 2), "change": round(change, 2),
+            "rsi": round(rsi, 1), "score": score, "base_score": base_score,
+            "reason": chart_reason, "trend": "UP" if last > ema20 else "DOWN",
+            "ema9": round(ema9, 2), "ema20": round(ema20, 2),
+            "ema21": round(ema21, 2), "ema50": round(ema50, 2),
+            "volume": int(vol), "avg_volume": int(avg_vol),
+            "volume_ratio": round(vol / avg_vol, 2) if avg_vol else 0,
+            "vwap": round(vwap, 2), "day_open": round(day_open, 2),
+            "day_high": round(day_high, 2), "day_low": round(day_low, 2),
+            "prev_high": round(prev_high, 2), "prev_low": round(prev_low, 2),
+            "support": round(support, 2), "resistance": round(resistance, 2),
+            "sector": sec, "sector_strength": sector_strength().get(sec),
+            "candle_pattern": candle_pattern(h),
+            "chart_patterns": chart_patterns(sym),
+            "bad_news": bad_news(sym), "chart": chart_url(sym),
+            "qty": int((MARGIN * LEVERAGE) // last) if last else 0,
+            "sl": round(last * (1 - SL_PCT / 100), 2),
+        })
     rows.sort(key=lambda x: x["score"], reverse=True)
-    state["scan_rows"] = rows[:20]
-    state["last_scan"] = now().strftime("%H:%M:%S")
+    state["scan_rows"] = rows
+    state["last_scan"] = now().strftime("%Y-%m-%d %H:%M:%S")
     return rows
 
 def check_exits():
@@ -124,6 +166,7 @@ def check_exits():
         t.pop("target", None)
         pnl = (p - entry) * qty
         t["ltp"], t["pnl"] = round(p, 2), round(pnl, 2)
+        t["chart"] = chart_url(sym)
         reason = None
         if sym in MANUAL_EXIT: reason = "MANUAL EXIT"
         elif now_min >= 900: reason = "SQUARE OFF 3 PM"
@@ -165,7 +208,9 @@ def take_trades(rows):
         trade = {"symbol": sym, "entry": entry, "qty": qty, "margin": MARGIN,
                  "sl": round(entry*(1-SL_PCT/100),2), "highest": entry, "score": r["score"],
                  "entry_reason": r.get("reason",""), "time": now().strftime("%H:%M"),
-                 "entry_time": now().strftime("%Y-%m-%d %H:%M"), "ltp": entry, "pnl": 0}
+                 "entry_time": now().strftime("%Y-%m-%d %H:%M"), "ltp": entry, "pnl": 0,
+                 "chart": chart_url(sym), "rsi": r.get("rsi"), "trend": r.get("trend"),
+                 "vwap": r.get("vwap"), "sector": r.get("sector")}
         state["cash"] = float(state.get("cash", CAPITAL)) - MARGIN
         state["open"].append(trade)
         state["trades_today"] = int(state.get("trades_today",0)) + 1
@@ -176,10 +221,20 @@ def take_trades(rows):
 
 def main():
     print("Supreme Bot started", now())
-    print("SECTOR:", sector_strength())
-    print("GLOBAL:", global_mood(), "PCR:", options_pcr(), "FII/DII:", fii_dii())
-    print("LEARN:", learn_report())
+    state["sector"] = sector_strength()
+    state["global"] = global_mood()
+    state["pcr"] = options_pcr()
+    state["fii_dii"] = fii_dii()
+    state["vix"] = india_vix()
+    ok, why = market_ok()
+    state["market_ok"] = ok; state["market_reason"] = why
+    state["learn"] = learn_report()
+    print("SECTOR:", state["sector"])
+    print("GLOBAL:", state["global"], "PCR:", state["pcr"], "FII/DII:", state["fii_dii"])
+    print("VIX:", state["vix"], "MARKET:", ok, why)
+    print("LEARN:", state["learn"])
     check_exits(); rows = scan(); take_trades(rows); check_exits()
+    state["learn"] = learn_report()
     save("state.json", state)
     print("Done. Open:", len(state["open"]), "Cash:", state["cash"], "Day PnL:", state.get("day_pnl"))
 
@@ -193,11 +248,15 @@ RESULT_DATES = dict(get("RESULT_DATES", {}))
 BLOCKED_STOCKS = {clean(x) for x in get("BLOCKED_STOCKS", [])}
 DAILY_LOSS_LIMIT = -1500
 _market_cache = None; _news_cache = {}; _sector_cache = None
-_pcr_cache = "NOT_CHECKED"; _fii_cache = "NOT_CHECKED"
+_pcr_cache = "NOT_CHECKED"; _fii_cache = "NOT_CHECKED"; _pattern_cache = {}
 SECTOR_OF = {"HDFCBANK":"BANK","ICICIBANK":"BANK","SBIN":"BANK","KOTAKBANK":"BANK","AXISBANK":"BANK",
 "TCS":"IT","INFY":"IT","PERSISTENT":"IT","COFORGE":"IT","MPHASIS":"IT","MARUTI":"AUTO","M&M":"AUTO",
-"TATAMOTORS":"AUTO","ASHOKLEY":"AUTO","SUNPHARMA":"PHARMA","AUROPHARMA":"PHARMA","LUPIN":"PHARMA",
-"ITC":"FMCG","VBL":"FMCG"}
+"TMPV":"AUTO","ASHOKLEY":"AUTO","SUNPHARMA":"PHARMA","AUROPHARMA":"PHARMA","LUPIN":"PHARMA",
+"ITC":"FMCG","VBL":"FMCG","RELIANCE":"ENERGY","NTPC":"ENERGY","POWERGRID":"ENERGY",
+"TATAPOWER":"ENERGY","ADANIENT":"ENERGY","BHARTIARTL":"TELECOM","LT":"INFRA",
+"ULTRACEMCO":"CEMENT","TITAN":"CONSUMER","TRENT":"CONSUMER","BEL":"DEFENCE",
+"POLYCAB":"ELECTRICAL","DIXON":"ELECTRONICS","OBEROIRLTY":"REALTY",
+"VOLTAS":"CONSUMER","INDHOTEL":"HOTEL"}
 
 def _sym(symbol):
     s = str(symbol).upper().strip()
@@ -215,8 +274,8 @@ def _data(symbol, period, interval):
         return None
 
 def india_vix():
-    d = _data("^INDIAVIX", "2d", "15m")
-    try: return float(d["Close"].iloc[-1])
+    d = _data("^INDIAVIX", "5d", "15m")
+    try: return round(float(d["Close"].dropna().iloc[-1]), 2)
     except: return None
 
 def market_ok():
@@ -227,6 +286,8 @@ def market_ok():
         _market_cache = (False, f"VIX high {vix:.1f}"); return _market_cache
     nifty = _data("^NSEI", "5d", "15m")
     try:
+        state["nifty"] = round(float(nifty["Close"].iloc[-1]), 2)
+        state["nifty_ema20"] = round(float(nifty["Close"].ewm(span=20).mean().iloc[-1]), 2)
         if float(nifty["Close"].iloc[-1]) < float(nifty["Close"].ewm(span=20).mean().iloc[-1]):
             _market_cache = (False, "NIFTY below EMA20"); return _market_cache
     except: pass
@@ -244,21 +305,40 @@ def sector_strength():
 
 def global_mood():
     out = {}
-    for name, sym in {"SP500_FUT":"ES=F","NASDAQ_FUT":"NQ=F","USDINR":"INR=X","CRUDE":"CL=F"}.items():
-        d = _data(sym, "2d", "15m")
-        try: out[name] = round(float(d["Close"].iloc[-1]), 2)
-        except: out[name] = None
+    items = {"SP500_FUT":("ES=F","^GSPC"),"NASDAQ_FUT":("NQ=F","^IXIC"),
+             "USDINR":("INR=X",None),"CRUDE":("CL=F","BZ=F")}
+    for name, (sym, fallback) in items.items():
+        value = None
+        for s in [sym, fallback]:
+            if not s: continue
+            for period, interval in [("5d","1h"),("5d","1d"),("1mo","1d")]:
+                d = _data(s, period, interval)
+                try:
+                    value = round(float(d["Close"].dropna().iloc[-1]), 2)
+                    break
+                except: pass
+            if value is not None: break
+        out[name] = value
     return out
 
 def _nse_get(url):
     if not requests: return None
-    try:
-        s = requests.Session()
-        s.headers.update({"User-Agent":"Mozilla/5.0","Accept-Language":"en-US,en;q=0.9"})
-        s.get("https://www.nseindia.com", timeout=8)
-        return s.get(url, timeout=8).json()
-    except Exception as e:
-        print("NSE data blocked:", e); return None
+    for attempt in range(2):
+        try:
+            s = requests.Session()
+            s.headers.update({"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                              "Accept":"application/json,text/plain,*/*",
+                              "Accept-Language":"en-US,en;q=0.9",
+                              "Referer":"https://www.nseindia.com/option-chain"})
+            s.get("https://www.nseindia.com", timeout=8)
+            s.get("https://www.nseindia.com/option-chain", timeout=8)
+            r = s.get(url, timeout=8)
+            print("NSE status:", r.status_code, url.split("?")[0])
+            if r.status_code == 200:
+                return r.json()
+        except Exception as e:
+            print("NSE data blocked:", e)
+    return None
 
 def options_pcr():
     global _pcr_cache
@@ -268,6 +348,9 @@ def options_pcr():
         rows = data["records"]["data"]
         pe = sum(d.get("PE",{}).get("openInterest",0) for d in rows)
         ce = sum(d.get("CE",{}).get("openInterest",0) for d in rows)
+        if not ce:
+            pe = data["filtered"]["PE"]["totOI"]
+            ce = data["filtered"]["CE"]["totOI"]
         _pcr_cache = round(pe/ce,2) if ce else None
     except: _pcr_cache = None
     return _pcr_cache
@@ -284,10 +367,18 @@ def bad_news(symbol):
     result = False
     if requests:
         try:
-            url = f"https://news.google.com/rss/search?q={name}+stock+fraud+OR+scam+OR+raid&hl=en-IN&gl=IN"
-            txt = requests.get(url, timeout=8).text.lower()
-            result = any(w in txt for w in ["fraud","scam","raid","default"])
-        except: result = False
+            query = requests.utils.quote(f'"{name}" NSE stock India')
+            url = f"https://news.google.com/rss/search?q={query}+when:2d&hl=en-IN&gl=IN&ceid=IN:en"
+            txt = requests.get(url, timeout=8, headers={"User-Agent":"Mozilla/5.0"}).text
+            titles = re.findall(r"<item>.*?<title>(.*?)</title>", txt, re.S | re.I)[:5]
+            titles = [re.sub(r"<.*?>", "", t).lower() for t in titles]
+            bad = ["fraud","scam","raid","sebi ban","trading suspended",
+                   "defaulted","insolvency","bankruptcy","arrested"]
+            result = any(any(w in t for w in bad) for t in titles)
+            if result: print(name, "BAD NEWS TITLE:", titles)
+        except Exception as e:
+            print(name, "news check failed, not blocking:", e)
+            result = False
     _news_cache[name] = result; return result
 
 def telegram(msg):
@@ -310,142 +401,4 @@ def learn_report():
     for t in data:
         for setup in str(t.get("entry_reason") or "NONE").split(","):
             out.setdefault(setup, []).append(float(t["pnl"]))
-    return {p:{"trades":len(v),"win_rate":round(sum(x>0 for x in v)/len(v)*100,1),
-               "pnl":round(sum(v),2)} for p,v in out.items()}
-
-def risk_ok(today_pnl=0):
-    if os.path.exists("KILL.txt"): return False, "KILL SWITCH ON"
-    if today_pnl <= DAILY_LOSS_LIMIT: return False, "Daily loss limit hit"
-    return True, "OK"
-
-def candle_pattern(df):
-    a, b = df.iloc[-2], df.iloc[-1]
-    body = abs(float(b["Close"])-float(b["Open"]))
-    rng = float(b["High"])-float(b["Low"])+1e-9
-    lower = min(float(b["Open"]),float(b["Close"]))-float(b["Low"])
-    if b["Close"]>b["Open"] and a["Close"]<a["Open"] and b["Close"]>a["Open"] and b["Open"]<a["Close"]:
-        return "BULLISH_ENGULFING"
-    if lower > 2*body and b["Close"]>b["Open"]: return "HAMMER"
-    if body < 0.1*rng: return "DOJI"
-    return None
-
-def supreme_final_score(symbol, old_score, today_pnl=0):
-    name = clean(symbol)
-    ok, reason = risk_ok(today_pnl)
-    if not ok: return 0, reason
-    if name in BLOCKED_STOCKS: return 0, "ASM/GSM blocked"
-    if RESULT_DATES.get(name) == str(dt.date.today()): return 0, "Results today"
-    if bad_news(name): return 0, "Bad news"
-    ok, reason = market_ok()
-    if not ok: return 0, reason
-    intra, daily = _data(symbol,"5d","15m"), _data(symbol,"3mo","1d")
-    if intra is None or daily is None or len(intra)<30 or len(daily)<22:
-        return int(old_score*0.5), "Less data"
-    today_df = intra[intra.index.date == intra.index[-1].date()]
-    if today_df.empty: return int(old_score*0.5), "No today data"
-    close = float(today_df["Close"].iloc[-1])
-    day_high, day_low = float(today_df["High"].max()), float(today_df["Low"].min())
-    prev_high, prev_low = float(daily["High"].iloc[-2]), float(daily["Low"].iloc[-2])
-    if close < prev_low or close <= day_low*1.001: return 0, "Below prev low / at day low"
-    if float(intra["Volume"].tail(20).mean())*close < 5000000: return 0, "Low liquidity"
-    bonus, reasons = 0, []
-    if close > prev_high: bonus+=8; reasons.append("PrevHighBreak")
-    if close >= day_high*0.997: bonus+=5; reasons.append("NearDayHigh")
-    if close > day_low*1.005: bonus+=2; reasons.append("AboveDayLow")
-    last12 = intra.tail(12)
-    h=[float(last12["High"].iloc[i:i+4].max()) for i in (0,4,8)]
-    l=[float(last12["Low"].iloc[i:i+4].min()) for i in (0,4,8)]
-    if h[2]>h[1]>h[0] and l[2]>l[1]>l[0]: bonus+=5; reasons.append("HH-HL")
-    tp=(today_df["High"]+today_df["Low"]+today_df["Close"])/3
-    vwap=float((tp*today_df["Volume"]).cumsum().iloc[-1]/today_df["Volume"].cumsum().iloc[-1])
-    if close>vwap: bonus+=5; reasons.append("AboveVWAP")
-    if float(intra["Close"].ewm(span=9).mean().iloc[-1])>float(intra["Close"].ewm(span=21).mean().iloc[-1]):
-        bonus+=5; reasons.append("EMA9>21")
-    pat=candle_pattern(intra)
-    if pat in ("BULLISH_ENGULFING","HAMMER"): bonus+=5; reasons.append(pat)
-    resistance=float(daily["High"].iloc[-21:-1].max()); support=float(daily["Low"].iloc[-21:-1].min())
-    if close>resistance: bonus+=5; reasons.append("ResistanceBreak")
-    elif close>support*1.02: bonus+=2; reasons.append("AboveSupport")
-    o,hi,lo=float(today_df["Open"].iloc[-1]),float(today_df["High"].iloc[-1]),float(today_df["Low"].iloc[-1])
-    if close>o and hi>lo and (close-o)>=(hi-lo)*0.5: bonus+=5; reasons.append("StrongGreen")
-    return min(int(old_score*0.5)+min(bonus,50),100), ",".join(reasons) if reasons else "Weak chart"
-
-def chart_patterns(symbol):
-    d=_data(symbol,"3mo","1d"); out=[]
-    if d is None or len(d)<30: return out
-    close=float(d["Close"].iloc[-1]); lows=d["Low"].tail(30); highs=d["High"].tail(30)
-    low1,low2=float(lows.iloc[:15].min()),float(lows.iloc[15:].min())
-    if abs(low1-low2)/low1<0.01 and close>low2*1.02: out.append("DOUBLE_BOTTOM")
-    if float(highs.tail(10).max())<float(highs.head(10).max()) and float(lows.tail(10).min())>float(lows.head(10).min()):
-        out.append("TRIANGLE")
-    pole=float(d["Close"].iloc[-6])/float(d["Close"].iloc[-16])-1
-    flag_range=float(d["High"].tail(5).max())/float(d["Low"].tail(5).min())-1
-    if pole>0.05 and flag_range<0.03: out.append("BULL_FLAG")
-    return out
-
-def supreme_extra_score(symbol, score, reason):
-    if score<=0: return score, reason
-    report=learn_report()
-    for setup in str(reason).split(","):
-        r=report.get(setup)
-        if r and r["trades"]>=10 and r["win_rate"]<40:
-            return 0, "WeakSetupBlocked:"+setup
-    bonus, extra = 0, []
-    sec=SECTOR_OF.get(clean(symbol)); sec_val=sector_strength().get(sec) if sec else None
-    if sec_val is not None and sec_val>0: bonus+=3; extra.append(sec+"Sector+")
-    pcr=options_pcr()
-    if pcr is not None:
-        if pcr<0.6: return 0, "PCR very low "+str(pcr)
-        if 0.8<=pcr<=1.3: bonus+=2; extra.append("PCR_OK")
-    try:
-        fii_net=float([x for x in fii_dii() if "FII" in str(x.get("category",""))][0]["netValue"])
-        if fii_net>0: bonus+=3; extra.append("FII_BUY")
-        elif fii_net<-3000: bonus-=3; extra.append("FII_SELL")
-    except: pass
-    pats=chart_patterns(symbol)
-    if pats: bonus+=5; extra+=pats
-    return max(0,min(100,score+bonus)), reason+(","+",".join(extra) if extra else "")
-
-def backtest_stock(symbol):
-    df=_data(symbol,"59d","15m")
-    if df is None or len(df)<60: return {"symbol":symbol,"trades":0,"pnl":0}
-    trades=wins=0; pnl=0.0; i=30
-    while i<len(df)-25:
-        entry=float(df["Close"].iloc[i])
-        ema9=float(df["Close"].iloc[:i+1].ewm(span=9).mean().iloc[-1])
-        ema21=float(df["Close"].iloc[:i+1].ewm(span=21).mean().iloc[-1])
-        if ema9>ema21 and entry>float(df["High"].iloc[i-20:i].max()):
-            sl,target,exit_price=entry*0.98,entry*1.04,float(df["Close"].iloc[i+24])
-            for j in range(i+1,i+25):
-                if float(df["Low"].iloc[j])<=sl: exit_price=sl; break
-                if float(df["High"].iloc[j])>=target: exit_price=target; break
-            profit=(exit_price-entry)/entry*50000-40
-            pnl+=profit; trades+=1; wins+=profit>0; i+=24
-        i+=1
-    return {"symbol":symbol,"trades":trades,"win_rate":round(wins/trades*100,1) if trades else 0,
-            "pnl_after_charges":round(pnl,2)}
-
-def run_backtest_all():
-    for sym in SYMBOLS: print("BACKTEST", backtest_stock(sym))
-
-def angel_place_order(symbol, qty, ltp):
-    tokens=json.loads(os.getenv("ANGEL_TOKENS","{}")); token=tokens.get(clean(symbol))
-    if os.getenv("LIVE_TRADING","false").lower()!="true" or not token:
-        print("ANGEL PAPER ONLY",symbol,qty,ltp,"token:",bool(token)); return "PAPER_ONLY"
-    try:
-        import pyotp
-        from SmartApi import SmartConnect
-        api=SmartConnect(os.environ["ANGEL_API_KEY"])
-        login=api.generateSession(os.environ["ANGEL_CLIENT_CODE"],os.environ["ANGEL_PIN"],
-                                  pyotp.TOTP(os.environ["ANGEL_TOTP_SECRET"]).now())
-        if not login.get("status"): raise RuntimeError(login)
-        tick=lambda p: str(round(round(p/0.05)*0.05,2))
-        return api.placeOrder({"variety":"ROBO","tradingsymbol":clean(symbol)+"-EQ","symboltoken":str(token),
-            "transactiontype":"BUY","exchange":"NSE","ordertype":"LIMIT","producttype":"BO","duration":"DAY",
-            "price":tick(ltp*1.001),"squareoff":tick(ltp*0.04),"stoploss":tick(ltp*0.01),
-            "trailingstoploss":tick(ltp*0.005),"quantity":str(qty)})
-    except Exception as e:
-        print("ANGEL ORDER FAILED, no retry:",e); telegram("ANGEL ORDER FAILED "+symbol+" "+str(e)); return None
-
-if __name__ == "__main__":
-    run_backtest_all() if os.getenv("BACKTEST")=="1" else main()
+    return {p:

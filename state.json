@@ -1,46 +1,9 @@
 {
   "date": "2026-12-31",
-  "cash": 18888.750091552734,
-  "day_pnl": -1111.2499084472656,
+  "cash": 49291.498034667966,
+  "day_pnl": -708.5019653320347,
   "trades_today": 5,
-  "open": [
-    {
-      "symbol": "ICICIBANK",
-      "entry": 1635.9,
-      "qty": 30,
-      "margin": 10000.0,
-      "sl": 1619.54,
-      "score": 90,
-      "time": "08:03",
-      "ltp": 1621.8,
-      "pnl": -423.0,
-      "highest": 1635.9
-    },
-    {
-      "symbol": "POWERGRID",
-      "entry": 268.85,
-      "qty": 185,
-      "margin": 10000.0,
-      "sl": 267.65,
-      "score": 90,
-      "time": "10:00",
-      "ltp": 269.75,
-      "pnl": 166.5,
-      "highest": 270.35
-    },
-    {
-      "symbol": "TCS",
-      "entry": 2507.7,
-      "qty": 19,
-      "margin": 10000.0,
-      "sl": 2486.48,
-      "score": 80,
-      "time": "11:00",
-      "ltp": 2504.8,
-      "pnl": -55.1,
-      "highest": 2511.6
-    }
-  ],
+  "open": [],
   "closed": [
     {
       "symbol": "SUNPHARMA",
@@ -71,6 +34,54 @@
       "exit": 291.65,
       "exit_time": "11:00",
       "reason": "SL HIT"
+    },
+    {
+      "symbol": "ICICIBANK",
+      "entry": 1635.9,
+      "qty": 30,
+      "margin": 10000.0,
+      "sl": 1619.54,
+      "score": 90,
+      "time": "08:03",
+      "ltp": 1627.0,
+      "pnl": -307.0,
+      "highest": 1635.9,
+      "exit": 1627.0,
+      "exit_time": "2026-12-31 15:38",
+      "reason": "SQUARE OFF 3 PM",
+      "charges": 40
+    },
+    {
+      "symbol": "POWERGRID",
+      "entry": 268.85,
+      "qty": 185,
+      "margin": 10000.0,
+      "sl": 269.68,
+      "score": 90,
+      "time": "10:00",
+      "ltp": 272.4,
+      "pnl": 616.75,
+      "highest": 272.4,
+      "exit": 272.4,
+      "exit_time": "2026-12-31 15:38",
+      "reason": "SQUARE OFF 3 PM",
+      "charges": 40
+    },
+    {
+      "symbol": "TCS",
+      "entry": 2507.7,
+      "qty": 19,
+      "margin": 10000.0,
+      "sl": 2489.55,
+      "score": 80,
+      "time": "11:00",
+      "ltp": 2514.7,
+      "pnl": 93.0,
+      "highest": 2514.7,
+      "exit": 2514.7,
+      "exit_time": "2026-12-31 15:38",
+      "reason": "SQUARE OFF 3 PM",
+      "charges": 40
     }
   ],
   "alerts": [
@@ -101,153 +112,168 @@
     {
       "time": "11:00",
       "msg": "BUY TCS @ 2507.7 Qty 19 SL 2490.15 Target 2542.81 Score 80"
+    },
+    {
+      "time": "15:38",
+      "msg": "SQUARE OFF 3 PM ICICIBANK Exit 1627.00 PnL -307.00"
+    },
+    {
+      "time": "15:38",
+      "msg": "SQUARE OFF 3 PM POWERGRID Exit 272.40 PnL 616.75"
+    },
+    {
+      "time": "15:38",
+      "msg": "SQUARE OFF 3 PM TCS Exit 2514.70 PnL 93.00"
     }
   ],
   "exited_today": [
     "SUNPHARMA",
-    "BPCL"
+    "BPCL",
+    "ICICIBANK",
+    "POWERGRID",
+    "TCS"
   ],
   "scan_rows": [
     {
-      "symbol": "MARUTI",
-      "price": 12918.0,
-      "change": -1.09,
+      "symbol": "RELIANCE",
+      "price": 1226.0,
+      "change": 0.09,
+      "rsi": 64.5,
+      "score": 100
+    },
+    {
+      "symbol": "TCS",
+      "price": 2514.7,
+      "change": 0.22,
       "rsi": 66.3,
+      "score": 100
+    },
+    {
+      "symbol": "AXISBANK",
+      "price": 1395.8,
+      "change": 0.18,
+      "rsi": 61.6,
+      "score": 100
+    },
+    {
+      "symbol": "COFORGE",
+      "price": 2260.3,
+      "change": -1.25,
+      "rsi": 66.3,
+      "score": 100
+    },
+    {
+      "symbol": "LUPIN",
+      "price": 2106.4,
+      "change": 0.07,
+      "rsi": 60.4,
+      "score": 100
+    },
+    {
+      "symbol": "HDFCBANK",
+      "price": 846.25,
+      "change": 1.26,
+      "rsi": 78.6,
+      "score": 75
+    },
+    {
+      "symbol": "INFY",
+      "price": 1086.8,
+      "change": -0.11,
+      "rsi": 53.9,
+      "score": 75
+    },
+    {
+      "symbol": "ICICIBANK",
+      "price": 1627.0,
+      "change": -0.54,
+      "rsi": 52.4,
+      "score": 75
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "price": 1958.6,
+      "change": 0.38,
+      "rsi": 72.6,
+      "score": 75
+    },
+    {
+      "symbol": "ITC",
+      "price": 296.05,
+      "change": 0.37,
+      "rsi": 64.0,
+      "score": 75
+    },
+    {
+      "symbol": "TITAN",
+      "price": 4721.8,
+      "change": -0.55,
+      "rsi": 60.4,
+      "score": 75
+    },
+    {
+      "symbol": "NTPC",
+      "price": 315.0,
+      "change": 0.66,
+      "rsi": 65.7,
       "score": 75
     },
     {
       "symbol": "POWERGRID",
-      "price": 269.75,
-      "change": 1.2,
-      "rsi": 60.2,
+      "price": 272.4,
+      "change": 2.19,
+      "rsi": 80.2,
+      "score": 75
+    },
+    {
+      "symbol": "M&M",
+      "price": 3459.4,
+      "change": 1.09,
+      "rsi": 81.8,
+      "score": 75
+    },
+    {
+      "symbol": "ADANIENT",
+      "price": 2243.7,
+      "change": 1.14,
+      "rsi": 67.8,
       "score": 75
     },
     {
       "symbol": "TRENT",
-      "price": 3360.4,
-      "change": 1.06,
-      "rsi": 63.7,
+      "price": 3370.0,
+      "change": 1.35,
+      "rsi": 68.3,
       "score": 75
-    },
-    {
-      "symbol": "AUROPHARMA",
-      "price": 1922.8,
-      "change": -1.19,
-      "rsi": 63.5,
-      "score": 75
-    },
-    {
-      "symbol": "LUPIN",
-      "price": 2108.3,
-      "change": 0.16,
-      "rsi": 68.6,
-      "score": 75
-    },
-    {
-      "symbol": "TATAPOWER",
-      "price": 320.0,
-      "change": 0.63,
-      "rsi": 50.6,
-      "score": 75
-    },
-    {
-      "symbol": "RELIANCE",
-      "price": 1222.1,
-      "change": -0.23,
-      "rsi": 50.6,
-      "score": 50
-    },
-    {
-      "symbol": "TCS",
-      "price": 2504.8,
-      "change": -0.17,
-      "rsi": 48.9,
-      "score": 50
-    },
-    {
-      "symbol": "BHARTIARTL",
-      "price": 1955.2,
-      "change": 0.21,
-      "rsi": 73.1,
-      "score": 50
-    },
-    {
-      "symbol": "ITC",
-      "price": 295.4,
-      "change": 0.15,
-      "rsi": 59.8,
-      "score": 50
-    },
-    {
-      "symbol": "ADANIENT",
-      "price": 2231.0,
-      "change": 0.56,
-      "rsi": 58.0,
-      "score": 50
     },
     {
       "symbol": "BEL",
-      "price": 403.25,
-      "change": 1.05,
-      "rsi": 73.1,
-      "score": 50
+      "price": 404.4,
+      "change": 1.34,
+      "rsi": 81.7,
+      "score": 75
     },
     {
       "symbol": "VBL",
-      "price": 413.15,
-      "change": 0.58,
-      "rsi": 51.3,
-      "score": 50
+      "price": 413.7,
+      "change": 0.72,
+      "rsi": 51.0,
+      "score": 75
     },
     {
-      "symbol": "COFORGE",
-      "price": 2273.8,
-      "change": -0.66,
-      "rsi": 84.4,
-      "score": 50
+      "symbol": "PERSISTENT",
+      "price": 6146.5,
+      "change": -1.1,
+      "rsi": 72.6,
+      "score": 75
     },
     {
-      "symbol": "DIXON",
-      "price": 11568.0,
-      "change": 1.05,
-      "rsi": 61.7,
-      "score": 50
-    },
-    {
-      "symbol": "INDHOTEL",
-      "price": 920.85,
-      "change": -0.55,
-      "rsi": 72.2,
-      "score": 50
-    },
-    {
-      "symbol": "ASHOKLEY",
-      "price": 134.0,
-      "change": 1.3,
-      "rsi": 66.2,
-      "score": 50
-    },
-    {
-      "symbol": "HDFCBANK",
-      "price": 845.2,
-      "change": 1.13,
-      "rsi": 74.8,
-      "score": 25
-    },
-    {
-      "symbol": "ICICIBANK",
-      "price": 1621.8,
-      "change": -0.86,
-      "rsi": 44.8,
-      "score": 25
-    },
-    {
-      "symbol": "SBIN",
-      "price": 1079.3,
-      "change": 0.3,
-      "rsi": 71.5,
-      "score": 25
+      "symbol": "POLYCAB",
+      "price": 7295.0,
+      "change": 5.72,
+      "rsi": 34.1,
+      "score": 75
     }
   ],
-  "last_scan": "14:51:16"
+  "last_scan": "15:38:53"
 }

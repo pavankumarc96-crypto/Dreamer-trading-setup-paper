@@ -5,7 +5,7 @@ import pandas as pd
 st.set_page_config(page_title="Dreamer Trading", layout="wide")
 st.title("📈 Dreamer Trading Dashboard")
 
-URL = "https://raw.githubusercontent.com/dreamer-pavan/dreamer-trading-se/main/state.json"
+URL = "https://raw.githubusercontent.com/pavankumarc96-crypto/Dreamer-trading-setup-paper/main/state.json"
 
 try:
     state = requests.get(URL, timeout=10).json()

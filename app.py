@@ -108,7 +108,7 @@ def get_pnl(c):
     return c.get("pnl", c.get("PNL", c.get("profit", 0))) or 0
 
 def get_date(c):
-       t = c.get("date") or c.get("exit_time") or ""
+    t = c.get("date") or c.get("exit_time") or ""
     t = t or c.get("Date") or c.get("entry_time") or ""
     d = pd.to_datetime(t, errors="coerce")
     if pd.notna(d):

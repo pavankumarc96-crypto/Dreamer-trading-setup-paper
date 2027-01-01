@@ -8,5 +8,16 @@
   "paper_trading": true,
   "symbol": "^NSEI",
   "market_open": "09:15",
-  "market_close": "15:30"
+  "market_close": "15:30",
+  "PAUSED": false,
+  "AVOID": [],
+  "MANUAL_EXIT": [],
+  "RESULT_DATES": {},
+  "BLOCKED_STOCKS": [],
+  "supreme_capital": 30000,
+  "margin_per_trade": 10000,
+  "leverage": 5,
+  "max_open": 3,
+  "min_score": 75,
+  "sl_percent": 1.0
 }

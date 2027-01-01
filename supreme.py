@@ -22,8 +22,23 @@ RESULT_DATES=dict(get("RESULT_DATES",{})); BLOCKED_STOCKS={clean(x) for x in get
 _market_cache=None; _news_cache={}; _sector_cache=None; _pcr_cache="NOT_CHECKED"; _fii_cache="NOT_CHECKED"; _pattern_cache={}
 today=now().strftime("%Y-%m-%d")
 if state.get("date")!=today:
- state.update({"date":today,"cash":CAPITAL,"day_pnl":0,"trades_today":0,"open":state.get("open",[]),"closed":state.get("closed",[]),"alerts":state.get("alerts",[]),"exited_today":[]})
+ state.update({"date":today,"cash":state.get("cash",CAPITAL),"day_pnl":0,"trades_today":0,"open":state.get("open",[]),"closed":state.get("closed",[]),"alerts":state.get("alerts",[]),"exited_today":[]})
 for k,v in [("cash",CAPITAL),("open",[]),("closed",[]),("alerts",[]),("exited_today",[]),("day_pnl",0),("trades_today",0)]: state.setdefault(k,v)
+def update_equity():
+ state["capital"]=round(float(state.get("cash",CAPITAL))+sum(float(t.get("margin",MARGIN)) for t in state.get("open",[])),2)
+ state["equity"]=round(state["capital"]+sum(float(t.get("pnl",0)) for t in state.get("open",[])),2)
+ state["total_pnl"]=round(state["capital"]-CAPITAL,2)
+ state["total_charges"]=round(sum(float(t.get("charges",0)) for t in state.get("closed",[])),2)
+update_equity()
+def broker_charges(entry,exit_price,qty):
+ buy,sell=entry*qty,exit_price*qty
+ brokerage=min(20,buy*0.0003)+min(20,sell*0.0003)
+ stt=sell*0.00025
+ exchange=(buy+sell)*0.0000297
+ sebi=(buy+sell)*0.000001
+ stamp=buy*0.00003
+ gst=(brokerage+exchange+sebi)*0.18
+ return round(brokerage+stt+exchange+sebi+stamp+gst,2)
 def alert(m):
  print("ALERT:",m); state["alerts"].append({"time":now().strftime("%H:%M"),"msg":m}); state["alerts"]=state["alerts"][-50:]
 SYMBOLS=["RELIANCE","TCS","HDFCBANK","INFY","ICICIBANK","SBIN","BHARTIARTL","ITC","LT","KOTAKBANK","AXISBANK","MARUTI","TITAN","SUNPHARMA","ULTRACEMCO","NTPC","POWERGRID","M&M","TMPV","ADANIENT","TRENT","BEL","VBL","PERSISTENT","COFORGE","POLYCAB","DIXON","OBEROIRLTY","VOLTAS","AUROPHARMA","LUPIN","TATAPOWER","INDHOTEL","MPHASIS","ASHOKLEY"]
@@ -238,12 +253,12 @@ def check_exits():
   elif p<=t["sl"] and highest>entry: reason="TRAILING SL HIT"
   elif p<=t["sl"]: reason="SL HIT"
   if reason:
-   net=pnl-CHARGE; t.update({"exit":round(p,2),"exit_time":now().strftime("%Y-%m-%d %H:%M"),"reason":reason,"charges":CHARGE,"pnl":round(net,2)})
+   charges=broker_charges(entry,p,qty); net=pnl-charges; t.update({"exit":round(p,2),"exit_time":now().strftime("%Y-%m-%d %H:%M"),"reason":reason,"charges":charges,"pnl":round(net,2)})
    state["cash"]=float(state.get("cash",CAPITAL))+float(t.get("margin",MARGIN))+net; state["day_pnl"]=float(state.get("day_pnl",0))+net; state["closed"].append(t); record_trade(dict(t))
    if sym not in state["exited_today"]: state["exited_today"].append(sym)
-   alert(f"{reason} {sym} Exit {p:.2f} PnL {net:.2f}"); telegram(f"{reason} {sym} Exit {p:.2f} PnL {net:.2f}")
+   alert(f"{reason} {sym} Exit {p:.2f} PnL {net:.2f} Charges {charges:.2f}"); telegram(f"{reason} {sym} Exit {p:.2f} PnL {net:.2f} Charges {charges:.2f}")
   else: still.append(t)
- state["open"]=still
+ state["open"]=still; update_equity()
 def angel_place_order(symbol,qty,ltp):
  tokens=json.loads(os.getenv("ANGEL_TOKENS","{}")); token=tokens.get(clean(symbol))
  if os.getenv("LIVE_TRADING","false").lower()!="true" or not token: print("ANGEL PAPER ONLY",symbol,qty,ltp,"token:",bool(token)); return "PAPER_ONLY"
@@ -270,6 +285,7 @@ def take_trades(rows):
   trade={"symbol":sym,"entry":entry,"qty":qty,"margin":MARGIN,"sl":round(entry*(1-SL_PCT/100),2),"highest":entry,"score":r["score"],"entry_reason":r.get("reason",""),"time":now().strftime("%H:%M"),"entry_time":now().strftime("%Y-%m-%d %H:%M"),"ltp":entry,"pnl":0,"chart":chart_url(sym),"rsi":r.get("rsi"),"trend":r.get("trend"),"vwap":r.get("vwap"),"sector":r.get("sector")}
   state["cash"]=float(state.get("cash",CAPITAL))-MARGIN; state["open"].append(trade); state["trades_today"]=int(state.get("trades_today",0))+1; open_syms.add(sym)
   alert(f"BUY {sym} @ {entry} Qty {qty} SL {trade['sl']} Score {r['score']} {r.get('reason','')}"); telegram(f"BUY {sym} @ {entry} Qty {qty} SL {trade['sl']} Score {r['score']}"); angel_place_order(sym,qty,entry)
+ update_equity()
 def backtest_stock(symbol):
  df=_data(symbol,"59d","15m")
  if df is None or len(df)<60: return {"symbol":symbol,"trades":0,"pnl":0}
@@ -281,17 +297,17 @@ def backtest_stock(symbol):
    for j in range(i+1,i+25):
     if float(df["Low"].iloc[j])<=sl: exit_price=sl; break
     if float(df["High"].iloc[j])>=target: exit_price=target; break
-   profit=(exit_price-entry)/entry*50000-40; pnl+=profit; trades+=1; wins+=profit>0; i+=24
+   qty=int(50000//entry); profit=(exit_price-entry)*qty-broker_charges(entry,exit_price,qty); pnl+=profit; trades+=1; wins+=profit>0; i+=24
   i+=1
  return {"symbol":symbol,"trades":trades,"win_rate":round(wins/trades*100,1) if trades else 0,"pnl_after_charges":round(pnl,2)}
 def run_backtest_all():
  for sym in SYMBOLS: print("BACKTEST",backtest_stock(sym))
 def main():
- print("Supreme Bot started",now())
+ print("Supreme Bot started",now(),"Capital:",state.get("capital"))
  state["sector"]=sector_strength(); state["global"]=global_mood(); state["pcr"]=options_pcr(); state["fii_dii"]=fii_dii(); state["vix"]=india_vix()
  ok,why=market_ok(); state["market_ok"]=ok; state["market_reason"]=why; state["learn"]=learn_report()
  print("SECTOR:",state["sector"]); print("GLOBAL:",state["global"],"PCR:",state["pcr"],"FII/DII:",state["fii_dii"]); print("VIX:",state["vix"],"MARKET:",ok,why); print("LEARN:",state["learn"])
- check_exits(); rows=scan(); take_trades(rows); check_exits(); state["learn"]=learn_report(); save("state.json",state)
- print("Done. Open:",len(state["open"]),"Cash:",state["cash"],"Day PnL:",state.get("day_pnl"),"Trades today:",state.get("trades_today"))
+ check_exits(); rows=scan(); take_trades(rows); check_exits(); state["learn"]=learn_report(); update_equity(); save("state.json",state)
+ print("Done. Open:",len(state["open"]),"Cash:",state["cash"],"Capital:",state["capital"],"Equity:",state["equity"],"Total PnL:",state["total_pnl"],"Charges:",state["total_charges"],"Day PnL:",state.get("day_pnl"),"Trades today:",state.get("trades_today"))
 if __name__=="__main__":
  run_backtest_all() if os.getenv("BACKTEST")=="1" else main()

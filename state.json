@@ -1407,7 +1407,7 @@
       "sl": 1688.25
     }
   ],
-  "last_scan": "2027-01-01 15:46:05",
+  "last_scan": "2027-01-01 16:28:50",
   "sector": {
     "BANK": 0.41,
     "IT": 1.64,
@@ -1443,66 +1443,5 @@
   "nifty_ema20": 25278.16,
   "market_ok": true,
   "market_reason": "OK",
-  "learn": {
-    "PrevHighBreak": {
-      "trades": 1,
-      "win_rate": 100.0,
-      "pnl": 542.36
-    },
-    "NearDayHigh": {
-      "trades": 2,
-      "win_rate": 100.0,
-      "pnl": 939.73
-    },
-    "AboveDayLow": {
-      "trades": 2,
-      "win_rate": 100.0,
-      "pnl": 939.73
-    },
-    "AboveVWAP": {
-      "trades": 2,
-      "win_rate": 100.0,
-      "pnl": 939.73
-    },
-    "EMA9>21": {
-      "trades": 2,
-      "win_rate": 100.0,
-      "pnl": 939.73
-    },
-    "AboveSupport": {
-      "trades": 2,
-      "win_rate": 100.0,
-      "pnl": 939.73
-    },
-    "StrongGreen": {
-      "trades": 1,
-      "win_rate": 100.0,
-      "pnl": 542.36
-    },
-    "BANKSector+": {
-      "trades": 1,
-      "win_rate": 100.0,
-      "pnl": 542.36
-    },
-    "FII_BUY": {
-      "trades": 2,
-      "win_rate": 100.0,
-      "pnl": 939.73
-    },
-    "TRIANGLE": {
-      "trades": 1,
-      "win_rate": 100.0,
-      "pnl": 542.36
-    },
-    "HH-HL": {
-      "trades": 1,
-      "win_rate": 100.0,
-      "pnl": 397.37
-    },
-    "AUTOSector+": {
-      "trades": 1,
-      "win_rate": 100.0,
-      "pnl": 397.37
-    }
-  }
+  "learn": {}
 }
